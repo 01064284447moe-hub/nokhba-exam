@@ -307,25 +307,18 @@
       'use strict';
 
       // ============================================================
-      // CONSTANTS: GRADES (1st Prep -> 5th Year University)
+      // CONSTANTS: GRADES (Secondary School Only: 1st, 2nd, 3rd)
       // ============================================================
       const GRADES = [
-        'الصف الأول الإعدادي',
-        'الصف الثاني الإعدادي',
-        'الصف الثالث الإعدادي',
         'الصف الأول الثانوي',
         'الصف الثاني الثانوي',
-        'الصف الثالث الثانوي',
-        'الفرقة الأولى جامعي',
-        'الفرقة الثانية جامعي',
-        'الفرقة الثالثة جامعي',
-        'الفرقة الرابعة جامعي',
-        'الفرقة الخامسة جامعي'
+        'الصف الثالث الثانوي'
       ];
 
       const STORAGE_KEY = 'nokhba_exam_platform_v2';
       const PASSKEY_STORE_KEY = 'nokhba_passkeys_v2';
       const LEGACY_PASSKEY_KEY = 'nokhba_passkeys_v1';
+      const PURGE_USERS_FLAG = 'nokhba_purge_users_v4';
       const PAGE_SIZE = 15;
 
       // Built-in seed: the owner's own exported data (nokhba_backup_2026-12-19).
@@ -350,42 +343,8 @@
                               "active": true
                       }
               ],
-              "teachers": [
-                      {
-                              "id": "tc_1797708339167_254",
-                              "name": "أ/محمد عبد الغني عبد الحسيب",
-                              "subject": "فلسفة وعلم نفس",
-                              "code": "TCH-1979",
-                              "password": "87456321",
-                              "email": "",
-                              "grades": [
-                                      "الصف الأول الإعدادي",
-                                      "الصف الثاني الإعدادي",
-                                      "الصف الثالث الإعدادي",
-                                      "الصف الأول الثانوي",
-                                      "الصف الثاني الثانوي",
-                                      "الصف الثالث الثانوي",
-                                      "الفرقة الأولى جامعي",
-                                      "الفرقة الثانية جامعي",
-                                      "الفرقة الثالثة جامعي",
-                                      "الفرقة الرابعة جامعي",
-                                      "الفرقة الخامسة جامعي"
-                              ],
-                              "active": true
-                      }
-              ],
-              "students": [
-                      {
-                              "id": "st_1797709046747_652",
-                              "name": "صاصا",
-                              "username": "st7237",
-                              "password": "80586336",
-                              "grade": "الصف الأول الإعدادي",
-                              "studentCode": "ST-1001",
-                              "active": true,
-                              "notes": []
-                      }
-              ],
+              "teachers": [],
+              "students": [],
               "exams": [],
               "results": [
                       {
@@ -507,15 +466,7 @@
                       }
               ],
               "videos": [],
-              "announcements": [
-                      {
-                              "id": "an1",
-                              "title": "تعليمات هامة قبل دخول الامتحانات",
-                              "body": "يرجى التأكد من استقرار الإنترنت وإغلاق جميع التطبيقات قبل بدء الامتحان. الخروج من الشاشة أو تقسيمها يؤدي لإنهاء الاختبار فوراً.",
-                              "date": "2026-12-19",
-                              "author": "أ. أحمد محمود"
-                      }
-              ],
+              "announcements": [],
               "auditLogs": [
                       {
                               "id": "log_1797714279105_393",
@@ -961,24 +912,49 @@
         return null;
       }
 
-      function saveSession() {
+      const WINDOW_NAME_PREFIX = 'NK_SESS:';
+      let viewHistory = [];
+
+      function readStoredSessionRaw() {
+        try { const v = localStorage.getItem(SESSION_KEY); if (v) return v; } catch (e) {}
+        try { const v = sessionStorage.getItem(SESSION_KEY); if (v) return v; } catch (e) {}
         try {
-          if (session && session.role && session.user && session.user.id) {
-            localStorage.setItem(SESSION_KEY, JSON.stringify({ role: session.role, userId: session.user.id, at: Date.now() }));
-          } else {
-            localStorage.removeItem(SESSION_KEY);
+          if (typeof window.name === 'string' && window.name.startsWith(WINDOW_NAME_PREFIX)) {
+            return window.name.slice(WINDOW_NAME_PREFIX.length);
           }
         } catch (e) {}
+        return null;
+      }
+
+      function saveSession() {
+        const hasSession = !!(session && session.role && session.user && session.user.id);
+        if (!hasSession) {
+          try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+          try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+          try { if (typeof window.name === 'string' && window.name.startsWith(WINDOW_NAME_PREFIX)) window.name = ''; } catch (e) {}
+          return;
+        }
+        const payload = JSON.stringify({
+          role: session.role,
+          userId: session.user.id,
+          activeView: typeof activeView === 'string' ? activeView : (session.role === 'developer' ? 'platform' : 'overview'),
+          at: Date.now()
+        });
+        try { localStorage.setItem(SESSION_KEY, payload); } catch (e) {}
+        try { sessionStorage.setItem(SESSION_KEY, payload); } catch (e) {}
+        try { window.name = WINDOW_NAME_PREFIX + payload; } catch (e) {}
       }
 
       function clearSession() {
         session = { role: null, user: null };
+        viewHistory = [];
         try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+        try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+        try { if (typeof window.name === 'string' && window.name.startsWith(WINDOW_NAME_PREFIX)) window.name = ''; } catch (e) {}
       }
 
       function restoreSession() {
-        let raw = null;
-        try { raw = localStorage.getItem(SESSION_KEY); } catch (e) { return; }
+        const raw = readStoredSessionRaw();
         if (!raw) return;
         let data = null;
         try { data = JSON.parse(raw); } catch (e) { clearSession(); return; }
@@ -986,8 +962,41 @@
         const user = findSessionUser(data.role, data.userId);
         if (!user || user.active === false) { clearSession(); return; }
         session = { role: data.role, user };
-        activeView = data.role === 'developer' ? 'platform' : 'overview';
+        activeView = data.activeView || (data.role === 'developer' ? 'platform' : 'overview');
+        // Ensure all storage backups stay in sync
+        saveSession();
       }
+
+      // Guard against accidental Back button / swipe-back exiting the site while logged in
+      function ensureHistoryGuard() {
+        if (!session || !session.user) return;
+        try {
+          if (!history.state || !history.state.nkGuard) {
+            history.pushState({ nkGuard: true, view: activeView }, '');
+          }
+        } catch (e) {}
+      }
+
+      window.addEventListener('popstate', () => {
+        if (!session || !session.user || activeExam) return;
+        // Close any open modal first instead of leaving the site
+        const modalRoot = document.getElementById('modal-root');
+        if (modalRoot && !modalRoot.classList.contains('hidden')) {
+          closeModal();
+          try { history.pushState({ nkGuard: true, view: activeView }, ''); } catch (e) {}
+          return;
+        }
+        const homeView = session.role === 'developer' ? 'platform' : 'overview';
+        if (activeView !== homeView) {
+          activeView = viewHistory.length ? viewHistory.pop() : homeView;
+          render();
+          try { history.pushState({ nkGuard: true, view: activeView }, ''); } catch (e) {}
+        } else {
+          // Stay on the site — re-push guard so accidental Back does not log out / exit
+          try { history.pushState({ nkGuard: true, view: activeView }, ''); } catch (e) {}
+          showToast('للخروج من حسابك اضغط زر «تسجيل الخروج».', 'info');
+        }
+      });
       let loginTab = 'student'; // 'student' | 'teacher' | 'register'
 
       // One owner login reaches every platform capability.
@@ -1553,7 +1562,7 @@
           return {
             title: !Array.isArray(data) && data.title ? data.title : '',
             subject: !Array.isArray(data) && data.subject ? data.subject : '',
-            grade: !Array.isArray(data) && data.grade ? data.grade : GRADES[5],
+            grade: !Array.isArray(data) && data.grade ? data.grade : GRADES[2],
             durationMinutes: !Array.isArray(data) && data.durationMinutes ? Number(data.durationMinutes) : 15,
             questions
           };
@@ -1581,7 +1590,7 @@
               });
             }
           });
-          return { title: '', subject: '', grade: GRADES[5], durationMinutes: 15, questions };
+          return { title: '', subject: '', grade: GRADES[2], durationMinutes: 15, questions };
         }
 
         const blocks = trimmed.split(/\n\s*\n+/);
@@ -1619,7 +1628,7 @@
             });
           }
         });
-        return { title: '', subject: '', grade: GRADES[5], durationMinutes: 15, questions };
+        return { title: '', subject: '', grade: GRADES[2], durationMinutes: 15, questions };
       }
 
       function downloadTemplate(fmt) {
@@ -1627,7 +1636,7 @@
           const sample = {
             title: 'اختبار تجريبي في الفيزياء',
             subject: 'الفيزياء',
-            grade: GRADES[5],
+            grade: GRADES[2],
             durationMinutes: 15,
             questions: [
               { text: 'ما هي وحدة قياس القوة؟', options: ['الجول', 'النيوتن', 'الواط', 'الباسكال'], correctIndex: 1, points: 2 },
@@ -1639,7 +1648,7 @@
           const csv = '\uFEFFالسؤال,الخيار الأول,الخيار الثاني,الخيار الثالث,الخيار الرابع,رقم الإجابة الصحيحة (1-4),الدرجة\nما هي وحدة قياس القوة؟,الجول,النيوتن,الواط,الباسكال,2,2\nعاصمة مصر هي؟,الإسكندرية,القاهرة,الأقصر,أسوان,2,2';
           downloadFile(csv, 'exam_template.csv', 'text/csv;charset=utf-8');
         } else if (fmt === 'students_csv') {
-          const csv = '\uFEFFالاسم الكامل,اسم المستخدم,كلمة المرور (8 أرقام+),المرحلة الدراسية\nيوسف محمد حسن,youssef.m,12345678,الصف الأول الإعدادي\nمنى إبراهيم علي,mona.ali,87654321,الفرقة الثانية جامعي';
+          const csv = '\uFEFFالاسم الكامل,اسم المستخدم,كلمة المرور (8 أرقام+),المرحلة الدراسية\nيوسف محمد حسن,youssef.m,12345678,الصف الأول الثانوي\nمنى إبراهيم علي,mona.ali,87654321,الصف الثاني الثانوي';
           downloadFile(csv, 'students_import_template.csv', 'text/csv;charset=utf-8');
         } else {
           const txt = 'س: ما هي وحدة قياس القوة؟\nأ) الجول\nب) النيوتن\nج) الواط\nد) الباسكال\nالإجابة: ب\nالدرجة: 2\n\nس: عاصمة مصر هي:\nأ) الإسكندرية\nب) القاهرة\nج) المنصورة\nد) أسوان\nالإجابة: ب\nالدرجة: 2';
@@ -1786,6 +1795,10 @@
           bindTeacherEvents();
           if (activeView === 'overview') initTeacherCharts();
         }
+        if (session && session.user) {
+          saveSession();
+          ensureHistoryGuard();
+        }
         if (window.lucide) lucide.createIcons();
       }
 
@@ -1833,7 +1846,7 @@
               <div class="relative z-10 my-10 lg:my-0 space-y-6">
                 <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-semibold">
                   <i data-lucide="shield-check" class="w-4 h-4"></i>
-                  من أولى إعدادي حتى الفرقة الخامسة جامعي
+                  للصف الأول والثاني والثالث الثانوي
                 </div>
                 <h2 class="text-3xl lg:text-4xl font-extrabold leading-snug">
                   امتحانات إلكترونية محمية،<br/>وإدارة مركزية متكاملة
@@ -2400,8 +2413,43 @@
         `;
       }
 
+      function renderPasskeyBanner(manageNavAttr, manageNavVal) {
+        if (!session.user) return '';
+        const list = loadPasskeys().filter(p => p.userId === session.user.id && p.role === session.role);
+        const ready = passkeySupported();
+        if (list.length) {
+          return `
+            <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-800">
+                <i data-lucide="fingerprint" class="w-5 h-5 text-emerald-600 shrink-0"></i>
+                <span>الدخول السريع بالبصمة <strong>(Passkey)</strong> مفعّل على هذا الجهاز (${escapeHtml(list[0].createdAt)})</span>
+              </div>
+              <button ${manageNavAttr}="${manageNavVal}" class="px-3.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 text-xs font-bold hover:bg-emerald-50">إدارة Passkey</button>
+            </div>
+          `;
+        }
+        return `
+          <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 text-xs sm:text-sm text-brand-900">
+              <div class="w-9 h-9 rounded-xl bg-white border border-blue-200 text-brand-600 flex items-center justify-center shrink-0">
+                <i data-lucide="fingerprint" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="font-bold">فعّل الدخول السريع عبر Passkey</div>
+                <div class="text-xs text-slate-600">${ready ? 'استخدم بصمة أو قفل جهازك لتسجيل الدخول لاحقاً بضغطة واحدة.' : 'يتطلب فتح المنصة عبر رابط https لتفعيل البصمة على هذا الجهاز.'}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              ${ready ? `<button data-quick-passkey type="button" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold">تفعيل الآن</button>` : ''}
+              <button ${manageNavAttr}="${manageNavVal}" class="px-3.5 py-2 rounded-xl bg-white border border-blue-200 text-brand-700 text-xs font-bold">${ready ? 'التفاصيل' : 'إعدادات Passkey'}</button>
+            </div>
+          </div>
+        `;
+      }
+
       function bindPasskeyCardEvents() {
         document.getElementById('btn-setup-passkey')?.addEventListener('click', registerPasskeyForCurrentUser);
+        document.querySelectorAll('[data-quick-passkey]').forEach(btn => btn.addEventListener('click', registerPasskeyForCurrentUser));
         document.getElementById('btn-remove-passkey')?.addEventListener('click', () => {
           const list = loadPasskeys().filter(p => !(p.userId === session.user.id && p.role === session.role));
           savePasskeys(list);
@@ -2492,19 +2540,9 @@
         const myResults = db.results.filter(r => r.studentId === student.id);
         const avg = myResults.length ? Math.round(myResults.reduce((s, r) => s + r.percent, 0) / myResults.length) : 0;
         const availableExams = db.exams.filter(e => e.published && !myResults.some(r => r.examId === e.id));
-        const hasPk = loadPasskeys().some(p => p.userId === student.id && p.role === 'student');
-
         return `
           <div class="space-y-6">
-            ${!hasPk ? `
-              <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 text-sm text-brand-900">
-                  <i data-lucide="fingerprint" class="w-5 h-5 text-brand-600"></i>
-                  <span>فعّل <strong>Passkey</strong> الآن لتسجيل الدخول لاحقاً بضغطة واحدة بدون كتابة كلمة المرور!</span>
-                </div>
-                <button data-nav="profile" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">تفعيل Passkey</button>
-              </div>
-            ` : ''}
+            ${renderPasskeyBanner('data-nav', 'profile')}
 
             <div class="bg-gradient-to-l from-brand-700 to-slate-900 rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -2735,7 +2773,7 @@
       }
 
       function bindStudentEvents() {
-        document.querySelectorAll('[data-nav]').forEach(btn => { btn.addEventListener('click', () => { activeView = btn.dataset.nav; mobileMenuOpen = false; render(); }); });
+        document.querySelectorAll('[data-nav]').forEach(btn => { btn.addEventListener('click', () => { if (activeView !== btn.dataset.nav) viewHistory.push(activeView); activeView = btn.dataset.nav; mobileMenuOpen = false; render(); }); });
         document.getElementById('btn-open-menu')?.addEventListener('click', () => { mobileMenuOpen = true; render(); });
         document.getElementById('btn-close-menu')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
         document.getElementById('mobile-overlay')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
@@ -2930,6 +2968,7 @@
         const avg = totalRes ? Math.round(db.results.reduce((s, r) => s + r.percent, 0) / totalRes) : 0;
         return `
           <div class="space-y-6">
+            ${renderPasskeyBanner('data-tc-nav', 'security')}
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="bg-white rounded-2xl border p-5"><div class="text-xs text-slate-500">إجمالي الطلاب</div><div class="text-2xl font-extrabold font-en mt-1">${db.students.length}</div></div>
               <div class="bg-white rounded-2xl border p-5"><div class="text-xs text-slate-500">فيديوهات الشرح</div><div class="text-2xl font-extrabold text-brand-600 font-en mt-1">${db.videos.length}</div></div>
@@ -3044,7 +3083,7 @@
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
                 <select id="up-exam-grade" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
-                  ${GRADES.map(g => `<option value="${g}" ${(examForm.grade || examUploadPreview?.grade || GRADES[5]) === g ? 'selected' : ''}>${g}</option>`).join('')}
+                  ${GRADES.map(g => `<option value="${g}" ${(examForm.grade || examUploadPreview?.grade || GRADES[2]) === g ? 'selected' : ''}>${g}</option>`).join('')}
                 </select>
                 <div class="flex flex-wrap gap-3 text-xs font-semibold">
                   <label class="inline-flex items-center gap-1.5"><input id="up-exam-strict" type="checkbox" checked class="accent-rose-600" />حماية مشددة</label>
@@ -3301,7 +3340,7 @@
       }
 
       function bindTeacherEvents() {
-        document.querySelectorAll('[data-tc-nav]').forEach(btn => { btn.addEventListener('click', () => { activeView = btn.dataset.tcNav; mobileMenuOpen = false; render(); }); });
+        document.querySelectorAll('[data-tc-nav]').forEach(btn => { btn.addEventListener('click', () => { if (activeView !== btn.dataset.tcNav) viewHistory.push(activeView); activeView = btn.dataset.tcNav; mobileMenuOpen = false; render(); }); });
         document.getElementById('tc-open-menu')?.addEventListener('click', () => { mobileMenuOpen = true; render(); });
         document.getElementById('tc-close-menu')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
         document.getElementById('tc-mobile-overlay')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
@@ -3397,7 +3436,7 @@
             attachments: examDocDrafts.slice(),
             title: document.getElementById('up-exam-title')?.value.trim() || examForm.title || 'امتحان جديد',
             subject: document.getElementById('up-exam-subject')?.value.trim() || examForm.subject || 'عام',
-            grade: document.getElementById('up-exam-grade')?.value || examForm.grade || GRADES[5],
+            grade: document.getElementById('up-exam-grade')?.value || examForm.grade || GRADES[2],
             teacherId: session.user.id,
             durationMinutes: Number(document.getElementById('up-exam-duration')?.value) || examForm.duration || 15,
             passPercent: db.settings.defaultPassPercent || 60,
@@ -3775,7 +3814,7 @@
           { id: 'content', label: 'الامتحانات والفيديوهات', icon: 'layers' },
           { id: 'logs', label: 'سجل النشاط والمراقبة', icon: 'scroll-text' },
           { id: 'settings', label: 'إعدادات الموقع والنسخ الاحتياطي', icon: 'settings' },
-          { id: 'account', label: 'حسابي وبيانات الدخول', icon: 'user-cog' }
+          { id: 'account', label: 'حسابي و Passkey', icon: 'fingerprint' }
         ];
       }
 
@@ -4238,6 +4277,7 @@
         const violations = db.results.filter(r => r.status === 'violation').length;
         return `
           <div class="space-y-6">
+            ${renderPasskeyBanner('data-dev-nav', 'account')}
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="bg-white rounded-2xl border p-5"><div class="text-xs text-slate-500">المدرسين النشطين</div><div class="text-2xl font-extrabold font-en mt-1">${activeTeachers}/${db.teachers.length}</div></div>
               <div class="bg-white rounded-2xl border p-5"><div class="text-xs text-slate-500">الطلاب النشطين</div><div class="text-2xl font-extrabold text-brand-600 font-en mt-1">${activeStudents}/${db.students.length}</div></div>
@@ -4279,7 +4319,7 @@
         chartInstances.push(new Chart(el, {
           type: 'bar',
           data: {
-            labels: GRADES.map(g => g.replace('الصف ', '').replace('الفرقة ', 'ف ')),
+            labels: GRADES.map(g => g.replace('الصف ', '')),
             datasets: [{ label: 'عدد الطلاب', data: counts, backgroundColor: th.bar, borderRadius: 6 }]
           },
           options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }, plugins: { legend: { display: false } } }
@@ -4290,9 +4330,12 @@
         return `
           <div class="space-y-5">
             <form id="dev-add-teacher-form" class="bg-white rounded-2xl border p-5 space-y-4">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="font-extrabold">إضافة مدرس جديد</h3>
-                <button type="button" id="dev-gen-tc" class="text-xs font-bold text-emerald-700">توليد كود وباسورد (8 أرقام)</button>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="dev-gen-tc" class="text-xs font-bold text-emerald-700">توليد كود وباسورد (8 أرقام)</button>
+                  ${db.teachers.length ? `<button type="button" id="dev-del-all-tc" class="px-3 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-100">حذف جميع المعلمين (${db.teachers.length})</button>` : ''}
+                </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                 <input id="dt-name" required placeholder="اسم المعلم الكامل" class="px-3.5 py-2.5 rounded-xl border text-sm" />
@@ -4355,6 +4398,7 @@
                     استيراد CSV جماعي
                     <input id="dev-bulk-students-input" type="file" accept=".csv,.txt" class="hidden" />
                   </label>
+                  ${db.students.length ? `<button type="button" id="dev-del-all-st" class="px-3 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-100">حذف جميع الطلاب (${db.students.length})</button>` : ''}
                 </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -4542,7 +4586,7 @@
       }
 
       function bindDeveloperEvents() {
-        document.querySelectorAll('[data-dev-nav]').forEach(btn => { btn.addEventListener('click', () => { activeView = btn.dataset.devNav; mobileMenuOpen = false; render(); }); });
+        document.querySelectorAll('[data-dev-nav]').forEach(btn => { btn.addEventListener('click', () => { if (activeView !== btn.dataset.devNav) viewHistory.push(activeView); activeView = btn.dataset.devNav; mobileMenuOpen = false; render(); }); });
         document.getElementById('dev-open-menu')?.addEventListener('click', () => { mobileMenuOpen = true; render(); });
         document.getElementById('dev-close-menu')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
         document.getElementById('dev-mobile-overlay')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
@@ -4594,7 +4638,32 @@
         });
         document.querySelectorAll('[data-dev-copy-tc]').forEach(b => { b.addEventListener('click', () => { const t = db.teachers.find(x => x.id === b.dataset.devCopyTc); if (t) copyText(`المعلم: ${t.name}\nالكود: ${t.code}\nكلمة المرور: ${t.password}`, 'بيانات المعلم'); }); });
         document.querySelectorAll('[data-dev-toggle-tc]').forEach(b => { b.addEventListener('click', () => { const t = db.teachers.find(x => x.id === b.dataset.devToggleTc); if (t) t.active = t.active === false ? true : false; addAuditLog(session.user.name, session.role, `${t.active ? 'تفعيل' : 'إيقاف'} المعلم ${t.name}`, 'info'); saveState(); render(); }); });
-        document.querySelectorAll('[data-dev-del-tc]').forEach(b => { b.addEventListener('click', () => { db.teachers = db.teachers.filter(x => x.id !== b.dataset.devDelTc); saveState(); render(); }); });
+        document.querySelectorAll('[data-dev-del-tc]').forEach(b => { b.addEventListener('click', () => {
+          const id = b.dataset.devDelTc;
+          db.teachers = db.teachers.filter(x => x.id !== id);
+          savePasskeys(loadPasskeys().filter(p => !(p.role === 'teacher' && p.userId === id)));
+          saveState(); render();
+        }); });
+        document.getElementById('dev-del-all-tc')?.addEventListener('click', () => {
+          openModal(`
+            <div class="p-6 text-center space-y-4">
+              <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 mx-auto flex items-center justify-center"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+              <h3 class="text-lg font-extrabold text-slate-900">حذف جميع المعلمين؟</h3>
+              <p class="text-xs text-slate-600">سيتم حذف جميع المعلمين (${db.teachers.length}) وإلغاء مفاتيح Passkey الخاصة بهم.</p>
+              <div class="flex gap-2">
+                <button id="cancel-del-all-tc" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">إلغاء</button>
+                <button id="confirm-del-all-tc" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">تأكيد الحذف</button>
+              </div>
+            </div>
+          `);
+          document.getElementById('cancel-del-all-tc')?.addEventListener('click', closeModal);
+          document.getElementById('confirm-del-all-tc')?.addEventListener('click', () => {
+            db.teachers = [];
+            savePasskeys(loadPasskeys().filter(p => p.role !== 'teacher'));
+            addAuditLog(session.user.name, session.role, 'حذف جميع المعلمين من المنصة', 'danger');
+            saveState(); closeModal(); showToast('تم حذف جميع المعلمين بنجاح.', 'success'); render();
+          });
+        });
 
         // Students + Bulk Import
         document.getElementById('dev-gen-st')?.addEventListener('click', () => {
@@ -4640,7 +4709,34 @@
         document.getElementById('dev-st-next')?.addEventListener('click', () => { devStudentPage++; render(); });
         document.querySelectorAll('[data-dev-copy-st]').forEach(b => { b.addEventListener('click', () => { const s = db.students.find(x => x.id === b.dataset.devCopySt); if (s) copyText(`الطالب: ${s.name}\nاسم المستخدم: ${s.username}\nكلمة المرور: ${s.password}\nالمرحلة: ${s.grade}`, 'بيانات الطالب'); }); });
         document.querySelectorAll('[data-dev-toggle-st]').forEach(b => { b.addEventListener('click', () => { const s = db.students.find(x => x.id === b.dataset.devToggleSt); if (s) s.active = s.active === false ? true : false; addAuditLog(session.user.name, session.role, `${s.active ? 'تفعيل' : 'إيقاف'} الطالب ${s.name}`, 'info'); saveState(); render(); }); });
-        document.querySelectorAll('[data-dev-del-st]').forEach(b => { b.addEventListener('click', () => { db.students = db.students.filter(x => x.id !== b.dataset.devDelSt); saveState(); render(); }); });
+        document.querySelectorAll('[data-dev-del-st]').forEach(b => { b.addEventListener('click', () => {
+          const id = b.dataset.devDelSt;
+          db.students = db.students.filter(x => x.id !== id);
+          savePasskeys(loadPasskeys().filter(p => !(p.role === 'student' && p.userId === id)));
+          saveState(); render();
+        }); });
+        document.getElementById('dev-del-all-st')?.addEventListener('click', () => {
+          openModal(`
+            <div class="p-6 text-center space-y-4">
+              <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 mx-auto flex items-center justify-center"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+              <h3 class="text-lg font-extrabold text-slate-900">حذف جميع الطلاب؟</h3>
+              <p class="text-xs text-slate-600">سيتم حذف جميع الطلاب (${db.students.length}) وطلبات التسجيل وإلغاء مفاتيح Passkey الخاصة بهم.</p>
+              <div class="flex gap-2">
+                <button id="cancel-del-all-st" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">إلغاء</button>
+                <button id="confirm-del-all-st" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">تأكيد الحذف</button>
+              </div>
+            </div>
+          `);
+          document.getElementById('cancel-del-all-st')?.addEventListener('click', closeModal);
+          document.getElementById('confirm-del-all-st')?.addEventListener('click', () => {
+            db.students = [];
+            db.registrationRequests = [];
+          db.announcements = (db.announcements || []).filter(a => !String(a.author || '').includes('أحمد محمود'));
+            savePasskeys(loadPasskeys().filter(p => p.role !== 'student'));
+            addAuditLog(session.user.name, session.role, 'حذف جميع الطلاب من المنصة', 'danger');
+            saveState(); closeModal(); showToast('تم حذف جميع الطلاب بنجاح.', 'success'); render();
+          });
+        });
 
         // Content
         document.querySelectorAll('[data-dev-pub-ex]').forEach(b => { b.addEventListener('click', () => { const ex = db.exams.find(x => x.id === b.dataset.devPubEx); if (ex) ex.published = !ex.published; saveState(); render(); }); });
@@ -4665,6 +4761,16 @@
       // One-time purge: passkey records written by earlier builds (including the fake
       // device-token entries) are dropped here so nothing stale stays on the device.
       try { localStorage.removeItem(LEGACY_PASSKEY_KEY); } catch (e) {}
+      try {
+        if (!localStorage.getItem(PURGE_USERS_FLAG)) {
+          db.teachers = [];
+          db.students = [];
+          db.registrationRequests = [];
+          savePasskeys(loadPasskeys().filter(p => p.role === 'developer'));
+          saveState();
+          localStorage.setItem(PURGE_USERS_FLAG, '1');
+        }
+      } catch (e) {}
       restoreSession();
       applyTheme();
       render();
