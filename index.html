@@ -324,7 +324,8 @@
       ];
 
       const STORAGE_KEY = 'nokhba_exam_platform_v2';
-      const PASSKEY_STORE_KEY = 'nokhba_passkeys_v1';
+      const PASSKEY_STORE_KEY = 'nokhba_passkeys_v2';
+      const LEGACY_PASSKEY_KEY = 'nokhba_passkeys_v1';
       const PAGE_SIZE = 15;
 
       // Built-in seed: the owner's own exported data (nokhba_backup_2026-12-19).
@@ -765,6 +766,11 @@
         });
         st.liveSessions.forEach(l => { if (!l.attendance || typeof l.attendance !== 'object') l.attendance = {}; });
         st.notifications.forEach(n => { if (!Array.isArray(n.readBy)) n.readBy = []; });
+        // Passkey credentials live in their own store; drop any copy an older save or backup carried.
+        delete st.passkeys;
+        ['students', 'teachers', 'developers'].forEach(k => (st[k] || []).forEach(r => {
+          delete r.passkey; delete r.passkeys; delete r.credentialId; delete r.passkeyId;
+        }));
         return st;
       }
 
@@ -802,12 +808,16 @@
       }
 
       // ============================================================
-      // PASSKEY MANAGER (WebAuthn + Safe Local Fallback)
+      // PASSKEY MANAGER (real WebAuthn credentials, https origin)
       // ============================================================
       function loadPasskeys() {
         try {
           const raw = localStorage.getItem(PASSKEY_STORE_KEY);
-          return raw ? JSON.parse(raw) : [];
+          const list = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(list)) return [];
+          // Only real WebAuthn credentials are usable. Older builds also wrote
+          // fake "device-token" entries that signed in with no verification at all.
+          return list.filter(p => p && p.id && p.userId && p.role && p.mode === 'webauthn');
         } catch (e) {
           return [];
         }
@@ -819,118 +829,165 @@
         } catch (e) {}
       }
 
-      function isWebAuthnAvailable() {
-        return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create && location.protocol === 'https:');
+      function b64ToBytes(b64) {
+        return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      }
+
+      function bytesToB64(buf) {
+        const bytes = new Uint8Array(buf);
+        let s = '';
+        for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s);
+      }
+
+      function passkeySupported() {
+        const host = location.hostname || '';
+        const secureHost = location.protocol === 'https:' || host === 'localhost' || host === '127.0.0.1';
+        return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create && navigator.credentials.get && secureHost);
+      }
+
+      function passkeyNeedsHttpsToast() {
+        showToast('البصمة بتشتغل بس لما المنصة تتفتح من لينك https (لينك النشر) على نفس الجهاز. من ملف على الجهاز، ادخل بكودك وكلمة المرور عادي.', 'warning');
       }
 
       async function registerPasskeyForCurrentUser() {
         if (!session.user) return;
+        if (!passkeySupported()) { passkeyNeedsHttpsToast(); return; }
         const user = session.user;
         const role = session.role;
-        const identifier = role === 'student' ? user.username : user.code;
-        let credId = 'pk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
-        let mode = 'device-token';
-
-        if (isWebAuthnAvailable()) {
-          try {
-            const challenge = new Uint8Array(32);
-            crypto.getRandomValues(challenge);
-            const userIdBytes = new TextEncoder().encode(user.id);
-            const cred = await navigator.credentials.create({
-              publicKey: {
-                challenge,
-                rp: { name: db.settings.platformName || 'منصة نُخبة' },
-                user: {
-                  id: userIdBytes,
-                  name: identifier,
-                  displayName: user.name
-                },
-                pubKeyCredParams: [
-                  { alg: -7, type: 'public-key' },
-                  { alg: -257, type: 'public-key' }
-                ],
-                authenticatorSelection: {
-                  userVerification: 'preferred'
-                },
-                timeout: 45000
-              }
-            });
-            if (cred && cred.rawId) {
-              credId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
-              mode = 'webauthn';
+        const identifier = role === 'student' ? (user.username || '') : (user.code || user.username || '');
+        const existing = loadPasskeys();
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const userIdBytes = new TextEncoder().encode(String(user.id));
+        let cred = null;
+        try {
+          cred = await navigator.credentials.create({
+            publicKey: {
+              challenge,
+              rp: { name: db.settings.platformName || 'منصة نُخبة' },
+              user: { id: userIdBytes, name: identifier || String(user.id), displayName: user.name || identifier || 'مستخدم' },
+              pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+              authenticatorSelection: { userVerification: 'required', residentKey: 'required', requireResidentKey: true },
+              excludeCredentials: existing.filter(p => p.userId === user.id && p.role === role).map(p => ({ id: b64ToBytes(p.id), type: 'public-key' })),
+              timeout: 60000
             }
-          } catch (err) {
-            // Fallback gracefully inside preview iframe or cancelled prompt
-            console.warn('WebAuthn unavailable/cancelled, using quick device passkey:', err.message);
-            showToast('المتصفح الحالي لا يدعم البصمة مباشرة، تم تفعيل Passkey سريع لهذا الجهاز.', 'info');
+          });
+        } catch (err) {
+          const name = (err && err.name) || '';
+          if (name === 'InvalidStateError') {
+            showToast('البصمة متسجلة على الجهاز ده بالفعل — سجّل دخول بيها من شاشة الدخول.', 'info');
+          } else if (name === 'NotAllowedError') {
+            showToast('ما تمّش تفعيل البصمة. لو المتصفح سألك على البصمة، وافق وجرّب تاني.', 'warning');
+          } else if (name === 'SecurityError') {
+            passkeyNeedsHttpsToast();
+          } else {
+            showToast('المتصفح أو الجهاز ما قدّرش ينشئ بصمة هنا. جرّب متصفح تاني، أو كمّل بكودك وكلمة المرور.', 'warning');
           }
+          return;
         }
-
+        if (!cred || !cred.rawId) {
+          showToast('ما تمّش إنشاء بصمة على الجهاز ده. جرّب تاني.', 'warning');
+          return;
+        }
         const list = loadPasskeys().filter(p => !(p.userId === user.id && p.role === role));
-        list.push({
-          id: credId,
-          userId: user.id,
-          role,
-          name: user.name,
-          identifier,
-          mode,
-          createdAt: nowFormatted()
-        });
+        list.push({ id: bytesToB64(cred.rawId), userId: user.id, role, name: user.name, identifier, mode: 'webauthn', createdAt: nowFormatted() });
         savePasskeys(list);
-        addAuditLog(user.name, role, `تفعيل الدخول السريع عبر Passkey (${mode === 'webauthn' ? 'بصمة/مفتاح أمان' : 'مفتاح جهاز'})`, 'success');
-        showToast('تم تفعيل Passkey بنجاح! يمكنك الدخول به من شاشة تسجيل الدخول بضغطة واحدة.', 'success');
+        addAuditLog(user.name, role, 'تفعيل الدخول بالبصمة (Passkey)', 'success');
+        showToast('تم تفعيل البصمة. تدخل بيها من شاشة الدخول بضغطة واحدة.', 'success');
         render();
       }
 
-      async function loginWithPasskey(passkeyEntry) {
-        if (passkeyEntry.mode === 'webauthn' && isWebAuthnAvailable()) {
-          try {
-            const challenge = new Uint8Array(32);
-            crypto.getRandomValues(challenge);
-            const rawId = Uint8Array.from(atob(passkeyEntry.id), c => c.charCodeAt(0));
-            await navigator.credentials.get({
-              publicKey: {
-                challenge,
-                allowCredentials: [{ id: rawId, type: 'public-key' }],
-                userVerification: 'preferred',
-                timeout: 45000
-              }
-            });
-          } catch (err) {
-            showToast('تم إلغاء التحقق عبر Passkey أو لم يتوفر في هذا المتصفح.', 'warning');
-            return;
-          }
+      async function loginWithPasskey() {
+        if (!passkeySupported()) { passkeyNeedsHttpsToast(); return; }
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        let assertion = null;
+        try {
+          // No allowCredentials: the device shows the passkeys it holds and returns
+          // the one the user taps, so no code or password is typed first.
+          assertion = await navigator.credentials.get({
+            publicKey: { challenge, userVerification: 'required', timeout: 60000 }
+          });
+        } catch (err) {
+          const name = (err && err.name) || '';
+          if (name === 'SecurityError') passkeyNeedsHttpsToast();
+          else if (name === 'NotAllowedError') showToast('ما تمّش التحقق بالبصمة. جرّب تاني أو ادخل بكودك وكلمة المرور.', 'warning');
+          else showToast('الجهاز ما رجّعش بصمة معروفة. ادخل بكودك وكلمة المرور وفعّل البصمة من حسابك.', 'warning');
+          return;
         }
-
+        const credId = assertion && assertion.rawId ? bytesToB64(assertion.rawId) : '';
+        const entry = loadPasskeys().find(p => p.id === credId);
+        if (!entry) {
+          showToast('البصمة دي مش مربوطة بحساب على الجهاز ده. ادخل بكودك وكلمة المرور وفعّلها من حسابك.', 'warning');
+          return;
+        }
         let found = null;
-        if (passkeyEntry.role === 'student') {
-          found = db.students.find(s => s.id === passkeyEntry.userId);
-        } else if (passkeyEntry.role === 'teacher') {
-          found = db.teachers.find(t => t.id === passkeyEntry.userId);
-        }
-
+        if (entry.role === 'student') found = db.students.find(s => s.id === entry.userId);
+        else if (entry.role === 'teacher') found = db.teachers.find(t => t.id === entry.userId);
+        else if (entry.role === 'developer') found = (db.developers || []).find(d => d.id === entry.userId);
         if (!found) {
-          showToast('الحساب المرتبط بهذا الـ Passkey لم يعد موجوداً.', 'error');
+          showToast('الحساب المرتبط بالبصمة دي مش موجود خلاص. ادخل بكودك وكلمة المرور.', 'error');
           return;
         }
         if (found.active === false) {
           showToast('هذا الحساب موقوف مؤقتاً من قِبل الإدارة.', 'error');
           return;
         }
-        if (db.settings.maintenanceMode && !(passkeyEntry.role === 'teacher' && found.isOwner === true)) {
+        if (db.settings.maintenanceMode && entry.role !== 'developer' && !(entry.role === 'teacher' && found.isOwner === true)) {
           showToast(db.settings.maintenanceMessage, 'warning');
           return;
         }
-
-        session = { role: passkeyEntry.role, user: found };
-        activeView = 'overview';
-        addAuditLog(found.name, passkeyEntry.role, 'تسجيل دخول سريع عبر Passkey', 'info');
-        showToast(`أهلاً بك يا ${found.name}`, 'success');
+        session = { role: entry.role, user: found }; saveSession();
+        activeView = entry.role === 'developer' ? 'platform' : 'overview';
+        addAuditLog(found.name, entry.role, 'تسجيل دخول بالبصمة (Passkey)', 'info');
+        showToast('أهلاً بك يا ' + found.name, 'success');
         render();
       }
-
       // Runtime UI state
-      let session = { role: null, user: null }; // 'student' | 'teacher'
+      let session = { role: null, user: null }; // 'student' | 'teacher' | 'developer'
+
+      // The session lives in localStorage (not in memory) so a reload, a tab
+      // switch or coming back later keeps the user signed in. Only the role and
+      // the account id are stored, never a password, and the account is looked
+      // up again on every boot so a deleted or deactivated account is dropped.
+      const SESSION_KEY = 'nokhba_session_v1';
+
+      function findSessionUser(role, userId) {
+        if (!userId) return null;
+        if (role === 'student') return (db.students || []).find(s => s.id === userId) || null;
+        if (role === 'teacher') return (db.teachers || []).find(t => t.id === userId) || null;
+        if (role === 'developer') return (db.developers || []).find(d => d.id === userId) || null;
+        return null;
+      }
+
+      function saveSession() {
+        try {
+          if (session && session.role && session.user && session.user.id) {
+            localStorage.setItem(SESSION_KEY, JSON.stringify({ role: session.role, userId: session.user.id, at: Date.now() }));
+          } else {
+            localStorage.removeItem(SESSION_KEY);
+          }
+        } catch (e) {}
+      }
+
+      function clearSession() {
+        session = { role: null, user: null };
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      }
+
+      function restoreSession() {
+        let raw = null;
+        try { raw = localStorage.getItem(SESSION_KEY); } catch (e) { return; }
+        if (!raw) return;
+        let data = null;
+        try { data = JSON.parse(raw); } catch (e) { clearSession(); return; }
+        if (!data || !data.role || !data.userId) { clearSession(); return; }
+        const user = findSessionUser(data.role, data.userId);
+        if (!user || user.active === false) { clearSession(); return; }
+        session = { role: data.role, user };
+        activeView = data.role === 'developer' ? 'platform' : 'overview';
+      }
       let loginTab = 'student'; // 'student' | 'teacher' | 'register'
 
       // One owner login reaches every platform capability.
@@ -1714,7 +1771,7 @@
         } else if (db.settings.maintenanceMode && !isOwnerSession() && session.role !== 'developer') {
           app.innerHTML = renderMaintenanceScreen();
           document.getElementById('btn-maint-logout')?.addEventListener('click', () => {
-            session = { role: null, user: null };
+            clearSession();
             render();
           });
         } else if (session.role === 'student') {
@@ -1752,6 +1809,7 @@
       // ============================================================
       function renderLoginScreen() {
         const savedPasskeys = loadPasskeys();
+        const pkReady = passkeySupported();
         const showRegTab = db.settings.allowSelfRegister !== false;
         if (loginTab === 'register' && !showRegTab) loginTab = 'student';
 
@@ -1948,15 +2006,19 @@
                   <div class="pt-4 border-t border-slate-100 space-y-2.5">
                     <button id="btn-passkey-login" type="button" class="w-full py-2.5 rounded-xl border-2 border-slate-200 hover:border-brand-500 hover:bg-brand-50/50 text-slate-800 font-bold text-sm transition flex items-center justify-center gap-2">
                       <i data-lucide="fingerprint" class="w-5 h-5 text-brand-600"></i>
-                      الدخول السريع عبر Passkey
+                      الدخول السريع بالبصمة
                     </button>
-                    ${savedPasskeys.length ? `
+                    ${!pkReady ? `
+                      <div class="text-[11px] text-center text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-relaxed">
+                        البصمة بتشتغل بس لما تفتح المنصة من لينك https (لينك النشر). من ملف على الجهاز، ادخل بكودك وكلمة المرور عادي.
+                      </div>
+                    ` : savedPasskeys.length ? `
                       <div class="text-[11px] text-center text-emerald-700 font-semibold">
-                        يوجد ${savedPasskeys.length} مفتاح Passkey مفعّل على هذا الجهاز
+                        البصمة مفعّلة على الجهاز ده — اضغط الزرار وادخل ببصمتك
                       </div>
                     ` : `
                       <div class="text-[11px] text-center text-slate-400">
-                        يمكنك تفعيل Passkey من إعدادات حسابك بعد أول تسجيل دخول
+                        فعّل البصمة من «حسابي وبيانات الدخول» بعد أول دخول بكودك وكلمة المرور
                       </div>
                     `}
                   </div>
@@ -2004,7 +2066,7 @@
           }
           if (found.active === false) { showToast('هذا الحساب موقوف حالياً من قِبل الإدارة.', 'error'); return; }
           if (db.settings.maintenanceMode) { showToast(db.settings.maintenanceMessage, 'warning'); return; }
-          session = { role: 'student', user: found };
+          session = { role: 'student', user: found }; saveSession();
           activeView = 'overview';
           addAuditLog(found.name, 'student', 'تسجيل دخول طالب', 'info');
           showToast(`أهلاً بك يا ${found.name}`, 'success');
@@ -2023,7 +2085,7 @@
           if (!found) { showToast('كود المعلم أو كلمة المرور غير صحيحة.', 'error'); return; }
           if (found.active === false) { showToast('حساب المعلم موقوف حالياً من قِبل الإدارة.', 'error'); return; }
           if (db.settings.maintenanceMode && found.isOwner !== true) { showToast(db.settings.maintenanceMessage, 'warning'); return; }
-          session = { role: 'teacher', user: found };
+          session = { role: 'teacher', user: found }; saveSession();
           activeView = 'overview';
           addAuditLog(found.name, 'teacher', 'تسجيل دخول معلم', 'info');
           showToast(`مرحباً ${found.name}`, 'success');
@@ -2040,7 +2102,7 @@
           const found = devs.find(d => String(d.code || '').toLowerCase() === c.toLowerCase() && String(d.password) === p);
           if (!found) { showToast('كود المطور أو كلمة المرور غير صحيحة.', 'error'); return; }
           if (found.active === false) { showToast('حساب المطور موقوف.', 'error'); return; }
-          session = { role: 'developer', user: found };
+          session = { role: 'developer', user: found }; saveSession();
           activeView = 'platform';
           addAuditLog(found.name || 'المطور', 'developer', 'تسجيل دخول المطور', 'info');
           showToast(`مرحباً ${found.name || ''}`, 'success');
@@ -2085,44 +2147,7 @@
           document.getElementById('btn-pending-close')?.addEventListener('click', closeModal);
         });
 
-        document.getElementById('btn-passkey-login')?.addEventListener('click', () => {
-          const list = loadPasskeys();
-          if (!list.length) {
-            showToast('لا يوجد Passkey مفعّل على هذا الجهاز بعد. سجّل دخولك بكلمة المرور أولاً ثم فعّله من ملفك.', 'info');
-            return;
-          }
-          if (list.length === 1) {
-            loginWithPasskey(list[0]);
-            return;
-          }
-          openModal(`
-            <div class="p-6 space-y-4">
-              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 class="font-extrabold text-slate-900">اختر حساب Passkey</h3>
-                <button id="close-pk-modal" class="p-1 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
-              </div>
-              <div class="space-y-2">
-                ${list.map((p, idx) => `
-                  <button data-pk-idx="${idx}" class="w-full p-3.5 rounded-xl border border-slate-200 hover:border-brand-500 hover:bg-brand-50/50 text-right flex items-center justify-between transition">
-                    <div>
-                      <div class="font-bold text-sm text-slate-900">${escapeHtml(p.name)}</div>
-                      <div class="text-xs text-slate-500 font-en">${escapeHtml(p.identifier)} • ${p.role === 'student' ? 'طالب' : 'مدرس'}</div>
-                    </div>
-                    <i data-lucide="fingerprint" class="w-5 h-5 text-brand-600"></i>
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-          `);
-          document.getElementById('close-pk-modal')?.addEventListener('click', closeModal);
-          document.querySelectorAll('[data-pk-idx]').forEach(btn => {
-            btn.addEventListener('click', () => {
-              const entry = list[Number(btn.dataset.pkIdx)];
-              closeModal();
-              loginWithPasskey(entry);
-            });
-          });
-        });
+        document.getElementById('btn-passkey-login')?.addEventListener('click', () => { loginWithPasskey(); });
       }
 
       // ============================================================
@@ -2346,26 +2371,31 @@
       // ============================================================
       function renderPasskeySettingsCard() {
         const list = loadPasskeys().filter(p => p.userId === session.user.id && p.role === session.role);
+        const ready = passkeySupported();
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
                 <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center"><i data-lucide="fingerprint" class="w-5 h-5"></i></div>
                 <div>
-                  <h4 class="font-bold text-slate-900 text-sm">الدخول السريع بـ Passkey</h4>
-                  <p class="text-xs text-slate-500">ادخل مستقبلاً ببصمة أو قفل الجهاز بدل كتابة كلمة المرور كل مرة</p>
+                  <h4 class="font-bold text-slate-900 text-sm">الدخول السريع بالبصمة (Passkey)</h4>
+                  <p class="text-xs text-slate-500">ادخل ببصمة إصبعك أو قفل جهازك بدل كتابة الكود وكلمة المرور كل مرة</p>
                 </div>
               </div>
-              <button id="btn-setup-passkey" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shrink-0">
-                ${list.length ? 'إعادة التفعيل' : 'تفعيل الآن'}
-              </button>
+              ${ready ? `<button id="btn-setup-passkey" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shrink-0">${list.length ? 'إعادة التفعيل' : 'تفعيل الآن'}</button>` : ''}
             </div>
-            ${list.length ? `
-              <div class="flex items-center justify-between p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                <span><strong>مفعّل على هذا الجهاز</strong> (${list[0].mode === 'webauthn' ? 'WebAuthn بصمة/مفتاح أمان' : 'مفتاح جهاز سريع'}) — ${escapeHtml(list[0].createdAt)}</span>
-                <button id="btn-remove-passkey" class="text-rose-600 font-bold hover:underline">إلغاء</button>
+            ${!ready ? `
+              <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                البصمة محتاجة المنصة تتفتح من لينك <span class="font-en">https</span> (لينك النشر) على نفس الجهاز اللي عليها البصمة. من ملف على الجهاز أو من لينك غير آمن المتصفح بيمنع البصمة — والدخول بكودك وكلمة المرور شغّال عادي.
               </div>
-            ` : ''}
+            ` : list.length ? `
+              <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                <span><strong>البصمة مفعّلة على الجهاز ده</strong> — ${escapeHtml(list[0].createdAt)}</span>
+                <button id="btn-remove-passkey" class="text-rose-600 font-bold hover:underline shrink-0">إلغاء</button>
+              </div>
+            ` : `
+              <div class="text-[11px] text-slate-500 leading-relaxed">لسه مفيش بصمة على الجهاز ده. اضغط «تفعيل الآن» ووافق على بصمة الجهاز، وبعدها تدخل من زرار البصمة في شاشة الدخول.</div>
+            `}
           </div>
         `;
       }
@@ -2709,7 +2739,7 @@
         document.getElementById('btn-open-menu')?.addEventListener('click', () => { mobileMenuOpen = true; render(); });
         document.getElementById('btn-close-menu')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
         document.getElementById('mobile-overlay')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
-        document.getElementById('btn-logout')?.addEventListener('click', () => { session = { role: null, user: null }; render(); });
+        document.getElementById('btn-logout')?.addEventListener('click', () => { clearSession(); render(); });
         bindPasskeyCardEvents();
         bindSharedEvents();
         bindThemeControls();
@@ -3275,7 +3305,7 @@
         document.getElementById('tc-open-menu')?.addEventListener('click', () => { mobileMenuOpen = true; render(); });
         document.getElementById('tc-close-menu')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
         document.getElementById('tc-mobile-overlay')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
-        document.getElementById('tc-logout')?.addEventListener('click', () => { session = { role: null, user: null }; render(); });
+        document.getElementById('tc-logout')?.addEventListener('click', () => { clearSession(); render(); });
         bindPasskeyCardEvents();
         bindVideoManagerEvents();
         bindSharedEvents();
@@ -3830,6 +3860,7 @@
           showToast('تم حفظ بيانات الدخول. استخدمها في المرة القادمة.', 'success');
           render();
         });
+        bindPasskeyCardEvents();
         bindOwnerFeatureEvents();
         bindSharedEvents();
         bindThemeControls();
@@ -4463,6 +4494,7 @@
               </div>
               <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">حفظ بيانات الدخول</button>
             </form>
+            ${renderPasskeySettingsCard()}
           </div>
         `;
       }
@@ -4514,7 +4546,7 @@
         document.getElementById('dev-open-menu')?.addEventListener('click', () => { mobileMenuOpen = true; render(); });
         document.getElementById('dev-close-menu')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
         document.getElementById('dev-mobile-overlay')?.addEventListener('click', () => { mobileMenuOpen = false; render(); });
-        document.getElementById('dev-logout')?.addEventListener('click', () => { session = { role: null, user: null }; render(); });
+        document.getElementById('dev-logout')?.addEventListener('click', () => { clearSession(); render(); });
 
         const doBackup = () => {
           downloadFile(JSON.stringify(db, null, 2), `nokhba_backup_${todayDate()}.json`, 'application/json;charset=utf-8');
@@ -4532,6 +4564,11 @@
               const parsed = JSON.parse(String(r.result || ''));
               if (!parsed.students || !parsed.teachers) throw new Error('Invalid');
               db = normalizeState(parsed); saveState();
+              if (session.user) {
+                const still = findSessionUser(session.role, session.user.id);
+                if (still && still.active !== false) session.user = still;
+                else clearSession();
+              }
               showToast('تمت استعادة النسخة الاحتياطية بنجاح!', 'success');
               render();
             } catch (err) { showToast('ملف النسخة الاحتياطية غير صالح.', 'error'); }
@@ -4625,6 +4662,10 @@
       }
 
       // Boot
+      // One-time purge: passkey records written by earlier builds (including the fake
+      // device-token entries) are dropped here so nothing stale stays on the device.
+      try { localStorage.removeItem(LEGACY_PASSKEY_KEY); } catch (e) {}
+      restoreSession();
       applyTheme();
       render();
     })();
