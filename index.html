@@ -319,7 +319,7 @@
       const PASSKEY_STORE_KEY = 'nokhba_passkeys_v2';
       const LEGACY_PASSKEY_KEY = 'nokhba_passkeys_v1';
       const PURGE_USERS_FLAG = 'nokhba_purge_users_v4';
-      const RESTORE_DEV_FLAG = 'nokhba_restore_dev_v1';
+      const RESTORE_DEV_FLAG = 'nokhba_restore_dev_v2';
       const PAGE_SIZE = 15;
 
       // Built-in seed: the owner's own exported data (nokhba_backup_2026-12-19).
@@ -338,7 +338,7 @@
                       {
                               "id": "dev1",
                               "code": "DEV-9001",
-                              "password": "98765432",
+                              "password": "12345678",
                               "name": "المطور الرئيسي",
                               "email": "admin@nokhba.edu",
                               "active": true
@@ -705,7 +705,7 @@
       function normalizeState(st) {
         ['teachers', 'students', 'exams', 'results', 'lectures', 'videos', 'announcements',
          'auditLogs', 'registrationRequests', 'liveSessions', 'calendarItems', 'timetable',
-         'notifications'].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
+         'notifications', 'assignments', 'submissions', 'questionBank'].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
         st.settings = st.settings || {};
         // Self-registration now means "ask for approval", so it starts open once.
         if (!st.settings.regApprovalMigrated) {
@@ -1066,7 +1066,8 @@
       }
 
       function todayDate() {
-        return new Date().toISOString().slice(0, 10);
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       }
 
       function formatDuration(sec) {
@@ -1574,7 +1575,7 @@
           const questions = [];
           lines.forEach((line, i) => {
             if (i === 0 && (line.includes('السؤال') || line.toLowerCase().includes('question'))) return;
-            const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+            const cols = parseCsvLine(line);
             if (cols.length >= 4) {
               const text = cols[0];
               const opts = cols.slice(1, 5).filter(Boolean);
@@ -1800,6 +1801,7 @@
           saveSession();
           ensureHistoryGuard();
         }
+        try { bindFeatureEvents(); } catch (e) { console.warn('feature bind error', e); }
         if (window.lucide) lucide.createIcons();
       }
 
@@ -2474,6 +2476,9 @@
           { id: 'live', label: 'الحصص المباشرة', icon: 'radio' },
           { id: 'timetable', label: 'جدول الحصص', icon: 'calendar-clock' },
           { id: 'notifications', label: unreadCountFor('student', student) ? `الإشعارات (${unreadCountFor('student', student)})` : 'الإشعارات', icon: 'bell' },
+          { id: 'assignments', label: 'الواجبات', icon: 'clipboard-list' },
+          { id: 'leaderboard', label: 'لوحة الشرف', icon: 'trophy' },
+          { id: 'report', label: 'تقريري والشهادات', icon: 'file-bar-chart' },
           { id: 'notes', label: 'ملاحظاتي الدراسية', icon: 'check-square' },
           { id: 'profile', label: 'ملفي والأمان (Passkey)', icon: 'shield-check' }
         ];
@@ -2528,6 +2533,9 @@
                   activeView === 'live' ? renderStudentLive() :
                   activeView === 'timetable' ? renderTimetableView('student') :
                   activeView === 'notifications' ? renderNotificationsView() :
+                  activeView === 'assignments' ? renderStudentAssignments() :
+                  activeView === 'leaderboard' ? renderLeaderboard() :
+                  activeView === 'report' ? renderStudentReport() :
                   activeView === 'notes' ? renderStudentNotes() :
                   renderStudentProfile()}
               </main>
@@ -2888,6 +2896,10 @@
           { id: 'videos', label: 'فيديوهات الشرح', icon: 'video' },
           { id: 'lectures', label: 'المحاضرات والملفات', icon: 'folder-up' },
           { id: 'announcements', label: 'الإعلانات', icon: 'megaphone' },
+          { id: 'assignments', label: 'الواجبات', icon: 'clipboard-list' },
+          { id: 'qbank', label: 'بنك الأسئلة', icon: 'database' },
+          { id: 'leaderboard', label: 'لوحة الشرف', icon: 'trophy' },
+          { id: 'reports', label: 'تقارير الطلاب والشهادات', icon: 'file-bar-chart' },
           { id: 'calendar', label: 'التقويم', icon: 'calendar-days' },
           { id: 'live', label: 'الحصص المباشرة', icon: 'radio' },
           { id: 'timetable', label: 'جدول الحصص', icon: 'calendar-clock' },
@@ -2951,6 +2963,10 @@
                   activeView === 'videos' ? renderVideosManagerView() :
                   activeView === 'lectures' ? renderTeacherLectures() :
                   activeView === 'announcements' ? renderTeacherAnnouncements() :
+                  activeView === 'assignments' ? renderTeacherAssignments() :
+                  activeView === 'qbank' ? renderTeacherBank() :
+                  activeView === 'leaderboard' ? renderLeaderboard() :
+                  activeView === 'reports' ? renderTeacherReports() :
                   activeView === 'calendar' ? renderCalendarView('teacher') :
                   activeView === 'live' ? renderTeacherLive() :
                   activeView === 'timetable' ? renderTimetableView('teacher') :
@@ -3996,7 +4012,7 @@
           }
           db.students.push({
             id: uid('st'), username: req.username, password: req.password, name: req.name,
-            grade: req.grade, studentCode: 'ST-' + (1000 + db.students.length + 1), active: true, notes: []
+            grade: req.grade, studentCode: nextStudentCode(), active: true, notes: []
           });
           db.registrationRequests = db.registrationRequests.filter(r => r.id !== req.id);
           addAuditLog(session.user.name, session.role, `الموافقة على طلب تسجيل: ${req.name} (${req.username})`, 'success');
@@ -4594,6 +4610,7 @@
         document.getElementById('dev-logout')?.addEventListener('click', () => { clearSession(); render(); });
 
         const doBackup = () => {
+          db.settings.lastBackupAt = Date.now(); saveState();
           downloadFile(JSON.stringify(db, null, 2), `nokhba_backup_${todayDate()}.json`, 'application/json;charset=utf-8');
           showToast('تم تحميل النسخة الاحتياطية الكاملة', 'success');
         };
@@ -4678,7 +4695,7 @@
           const username = document.getElementById('ds-user').value.trim();
           if (db.students.some(s => s.username.toLowerCase() === username.toLowerCase())) { showToast('اسم المستخدم موجود مسبقاً.', 'error'); return; }
           const name = document.getElementById('ds-name').value.trim();
-          db.students.push({ id: uid('st'), name, username, password: pass, grade: document.getElementById('ds-grade').value, studentCode: 'ST-' + (1000 + db.students.length + 1), active: true, notes: [] });
+          db.students.push({ id: uid('st'), name, username, password: pass, grade: document.getElementById('ds-grade').value, studentCode: nextStudentCode(), active: true, notes: [] });
           addAuditLog(session.user.name, session.role, `إضافة الطالب: ${name}`, 'success');
           saveState(); showToast('تمت إضافة الطالب بنجاح', 'success'); render();
         });
@@ -4691,9 +4708,9 @@
             let added = 0;
             lines.forEach((line, i) => {
               if (i === 0 && (line.includes('الاسم') || line.toLowerCase().includes('name'))) return;
-              const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+              const cols = parseCsvLine(line);
               if (cols.length >= 3 && isValidNumericPassword(cols[2]) && !db.students.some(s => s.username.toLowerCase() === cols[1].toLowerCase())) {
-                db.students.push({ id: uid('st' + i), name: cols[0], username: cols[1], password: cols[2], grade: GRADES.includes(cols[3]) ? cols[3] : GRADES[0], studentCode: 'ST-' + (1000 + db.students.length + 1), active: true, notes: [] });
+                db.students.push({ id: uid('st' + i), name: cols[0], username: cols[1], password: cols[2], grade: GRADES.includes(cols[3]) ? cols[3] : GRADES[0], studentCode: nextStudentCode(), active: true, notes: [] });
                 added++;
               }
             });
@@ -4709,12 +4726,18 @@
         document.getElementById('dev-st-prev')?.addEventListener('click', () => { if (devStudentPage > 1) { devStudentPage--; render(); } });
         document.getElementById('dev-st-next')?.addEventListener('click', () => { devStudentPage++; render(); });
         document.querySelectorAll('[data-dev-copy-st]').forEach(b => { b.addEventListener('click', () => { const s = db.students.find(x => x.id === b.dataset.devCopySt); if (s) copyText(`الطالب: ${s.name}\nاسم المستخدم: ${s.username}\nكلمة المرور: ${s.password}\nالمرحلة: ${s.grade}`, 'بيانات الطالب'); }); });
-        document.querySelectorAll('[data-dev-toggle-st]').forEach(b => { b.addEventListener('click', () => { const s = db.students.find(x => x.id === b.dataset.devToggleSt); if (s) s.active = s.active === false ? true : false; addAuditLog(session.user.name, session.role, `${s.active ? 'تفعيل' : 'إيقاف'} الطالب ${s.name}`, 'info'); saveState(); render(); }); });
+        document.querySelectorAll('[data-dev-toggle-st]').forEach(b => { b.addEventListener('click', () => { const s = db.students.find(x => x.id === b.dataset.devToggleSt); if (!s) return; s.active = s.active === false ? true : false; addAuditLog(session.user.name, session.role, `${s.active ? 'تفعيل' : 'إيقاف'} الطالب ${s.name}`, 'info'); saveState(); render(); }); });
         document.querySelectorAll('[data-dev-del-st]').forEach(b => { b.addEventListener('click', () => {
           const id = b.dataset.devDelSt;
-          db.students = db.students.filter(x => x.id !== id);
-          savePasskeys(loadPasskeys().filter(p => !(p.role === 'student' && p.userId === id)));
-          saveState(); render();
+          const st = db.students.find(x => x.id === id);
+          if (!st) return;
+          confirmAction('حذف الطالب؟', `سيتم حذف الطالب ${st.name} وتسليماته ومفتاح Passkey الخاص به.`, () => {
+            db.students = db.students.filter(x => x.id !== id);
+            db.submissions = (db.submissions || []).filter(x => x.studentId !== id);
+            savePasskeys(loadPasskeys().filter(p => !(p.role === 'student' && p.userId === id)));
+            addAuditLog(session.user.name, session.role, `حذف الطالب: ${st.name}`, 'danger');
+            saveState(); render();
+          });
         }); });
         document.getElementById('dev-del-all-st')?.addEventListener('click', () => {
           openModal(`
@@ -4732,7 +4755,6 @@
           document.getElementById('confirm-del-all-st')?.addEventListener('click', () => {
             db.students = [];
             db.registrationRequests = [];
-          db.announcements = (db.announcements || []).filter(a => !String(a.author || '').includes('أحمد محمود'));
             savePasskeys(loadPasskeys().filter(p => p.role !== 'student'));
             addAuditLog(session.user.name, session.role, 'حذف جميع الطلاب من المنصة', 'danger');
             saveState(); closeModal(); showToast('تم حذف جميع الطلاب بنجاح.', 'success'); render();
@@ -4741,8 +4763,26 @@
 
         // Content
         document.querySelectorAll('[data-dev-pub-ex]').forEach(b => { b.addEventListener('click', () => { const ex = db.exams.find(x => x.id === b.dataset.devPubEx); if (ex) ex.published = !ex.published; saveState(); render(); }); });
-        document.querySelectorAll('[data-dev-del-ex]').forEach(b => { b.addEventListener('click', () => { db.exams = db.exams.filter(x => x.id !== b.dataset.devDelEx); saveState(); render(); }); });
-        document.querySelectorAll('[data-dev-del-vid]').forEach(b => { b.addEventListener('click', () => { db.videos = db.videos.filter(x => x.id !== b.dataset.devDelVid); saveState(); render(); }); });
+        document.querySelectorAll('[data-dev-del-ex]').forEach(b => { b.addEventListener('click', () => {
+          const ex = db.exams.find(x => x.id === b.dataset.devDelEx);
+          if (!ex) return;
+          const nRes = (db.results || []).filter(r => r.examId === ex.id).length;
+          confirmAction('حذف الامتحان؟', `سيتم حذف «${ex.title}» ونتائجه المسجلة (${nRes}).`, () => {
+            db.exams = db.exams.filter(x => x.id !== ex.id);
+            db.results = (db.results || []).filter(r => r.examId !== ex.id);
+            addAuditLog(session.user.name, session.role, `حذف الامتحان: ${ex.title}`, 'danger');
+            saveState(); render();
+          });
+        }); });
+        document.querySelectorAll('[data-dev-del-vid]').forEach(b => { b.addEventListener('click', () => {
+          const v = db.videos.find(x => x.id === b.dataset.devDelVid);
+          if (!v) return;
+          confirmAction('حذف الفيديو؟', `سيتم حذف «${v.title || 'الفيديو'}» من المنصة.`, () => {
+            db.videos = db.videos.filter(x => x.id !== v.id);
+            addAuditLog(session.user.name, session.role, `حذف فيديو: ${v.title || ''}`, 'danger');
+            saveState(); render();
+          });
+        }); });
 
         // Logs & Settings
         document.getElementById('dev-clear-logs')?.addEventListener('click', () => { db.auditLogs = []; saveState(); render(); });
@@ -4756,6 +4796,588 @@
           addAuditLog(session.user.name, session.role, 'تحديث إعدادات المنصة العامة', 'info');
           saveState(); showToast('تم حفظ الإعدادات بنجاح', 'success'); render();
         });
+      }
+
+      // ============================================================
+      // EXTRA FEATURES: homework, honor board, student reports,
+      // question bank, certificates, backup reminder + shared helpers
+      // ============================================================
+      const CERT_MIN_PERCENT = 85;
+      let fxLbGrade = '';
+      let fxRepStudent = '';
+      let fxBankFilter = { subject: '', grade: '' };
+      let fxBankSel = new Set();
+      let fxBackupSnoozed = false;
+
+      function confirmAction(title, text, onConfirm) {
+        openModal(`
+          <div class="p-6 text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 mx-auto flex items-center justify-center"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+            <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(title)}</h3>
+            <p class="text-xs text-slate-600">${escapeHtml(text)}</p>
+            <div class="flex gap-2">
+              <button id="fx-cn-no" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">إلغاء</button>
+              <button id="fx-cn-yes" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">تأكيد الحذف</button>
+            </div>
+          </div>
+        `);
+        document.getElementById('fx-cn-no')?.addEventListener('click', closeModal);
+        document.getElementById('fx-cn-yes')?.addEventListener('click', () => { closeModal(); onConfirm(); });
+      }
+
+      function nextStudentCode() {
+        let max = 1000;
+        (db.students || []).forEach(s => {
+          const m = /^ST-(\d+)$/.exec(String(s.studentCode || ''));
+          if (m) max = Math.max(max, Number(m[1]));
+        });
+        return 'ST-' + (max + 1);
+      }
+
+      function parseCsvLine(line) {
+        const out = [];
+        let cur = '';
+        let inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (inQ) {
+            if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+            else cur += ch;
+          } else if (ch === '"') inQ = true;
+          else if (ch === ',') { out.push(cur.trim()); cur = ''; }
+          else cur += ch;
+        }
+        out.push(cur.trim());
+        return out;
+      }
+
+      function safeUrl(u) {
+        const t = String(u || '').trim();
+        return /^https?:\/\//i.test(t) ? t : '';
+      }
+      function fxMyStudent() { return db.students.find(s => s.id === session.user.id) || session.user; }
+      function fxGradeOptions(selected, allLabel) {
+        return (allLabel ? `<option value="">${allLabel}</option>` : '') +
+          GRADES.map(g => `<option value="${escapeHtml(g)}" ${g === selected ? 'selected' : ''}>${escapeHtml(g)}</option>`).join('');
+      }
+      function fxEnsure() {
+        ['assignments', 'submissions', 'questionBank'].forEach(k => { if (!Array.isArray(db[k])) db[k] = []; });
+      }
+      function fxPrint(title, body, landscape) {
+        const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
+* { box-sizing: border-box; }
+body { font-family: 'IBM Plex Sans Arabic', Tahoma, sans-serif; color: #122a22; margin: 0; padding: 8px; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 6px; }
+.muted { color: #4f6a5e; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+th, td { border: 1px solid #c6d4c9; padding: 6px 8px; text-align: right; }
+th { background: #edefe6; }
+.grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.stat { border: 1px solid #c6d4c9; border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+.stat b { display: block; font-size: 18px; }
+.cert { border: 8px double #0f3a2c; outline: 3px solid #e08a2e; outline-offset: -16px; padding: 38px 30px; text-align: center; min-height: 170mm; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.cert .ttl { font-size: 44px; font-weight: 700; color: #0f3a2c; }
+.cert .name { font-size: 38px; font-weight: 700; color: #b96a1b; border-bottom: 2px solid #e08a2e; display: inline-block; padding: 0 30px 6px; margin: 8px auto; }
+.cert p { font-size: 18px; margin: 4px 0; }
+.cert .foot { display: flex; justify-content: space-between; margin-top: 30px; font-size: 14px; color: #3d5449; }
+</style></head><body>${body}<script>window.onload=function(){setTimeout(function(){window.print()},500)}<\/script></body></html>`;
+        const w = window.open('', '_blank');
+        if (!w) {
+          downloadFile(html, `${title}.html`, 'text/html;charset=utf-8');
+          showToast('تعذر فتح نافذة الطباعة، تم تنزيل الملف لطباعته من المتصفح.', 'warning');
+          return;
+        }
+        w.document.open(); w.document.write(html); w.document.close();
+      }
+
+      // ---- Honor board ----
+      function fxStudentResults(sid) { return (db.results || []).filter(r => r.studentId === sid); }
+      function fxAvg(list) {
+        return list.length ? Math.round(list.reduce((t, r) => t + (Number(r.percent) || 0), 0) / list.length) : 0;
+      }
+      function leaderboardRows(grade) {
+        return db.students
+          .filter(s => s.active !== false && (!grade || s.grade === grade))
+          .map(s => { const rs = fxStudentResults(s.id); return { s, n: rs.length, avg: fxAvg(rs) }; })
+          .filter(x => x.n > 0)
+          .sort((a, b) => b.avg - a.avg || b.n - a.n);
+      }
+      function renderLeaderboard() {
+        const isStudent = session.role === 'student';
+        const me = isStudent ? fxMyStudent() : null;
+        const grade = isStudent ? me.grade : fxLbGrade;
+        const rows = leaderboardRows(grade);
+        const medal = i => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
+        const myIdx = isStudent ? rows.findIndex(r => r.s.id === me.id) : -1;
+        return `
+          <div class="max-w-2xl space-y-4">
+            <div class="bg-white rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-extrabold flex items-center gap-2"><i data-lucide="trophy" class="w-5 h-5 text-amber-500"></i>لوحة الشرف</h3>
+                <p class="text-xs text-slate-500 mt-1">الترتيب حسب متوسط نسب الامتحانات${grade ? ' — ' + escapeHtml(grade) : ''}</p>
+              </div>
+              ${isStudent ? '' : `<select id="fx-lb-grade" class="px-3 py-2 rounded-xl border text-sm bg-white">${fxGradeOptions(fxLbGrade, 'كل الصفوف')}</select>`}
+            </div>
+            ${isStudent && myIdx >= 0 ? `<div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-sm font-bold">ترتيبك: ${myIdx + 1} من ${rows.length} — متوسطك ${rows[myIdx].avg}%</div>` : ''}
+            <div class="bg-white rounded-2xl border divide-y divide-slate-100">
+              ${rows.length ? rows.slice(0, 10).map((r, i) => `
+                <div class="p-3.5 flex items-center gap-3 ${isStudent && r.s.id === me.id ? 'bg-amber-50/60' : ''}">
+                  <div class="w-9 text-center text-lg font-extrabold">${medal(i)}</div>
+                  <div class="flex-1 min-w-0"><div class="font-bold text-sm truncate">${escapeHtml(r.s.name)}</div><div class="text-[11px] text-slate-500">${escapeHtml(r.s.grade)} • ${r.n} امتحان</div></div>
+                  <div class="text-sm font-extrabold font-en text-brand-700">${r.avg}%</div>
+                </div>`).join('') : `<div class="p-8 text-center text-sm text-slate-500">لا توجد نتائج كافية لعرض الترتيب بعد.</div>`}
+            </div>
+          </div>`;
+      }
+
+      // ---- Homework ----
+      function renderTeacherAssignments() {
+        const list = db.assignments || [];
+        return `
+          <div class="max-w-3xl space-y-5">
+            <form id="fx-hw-form" class="bg-white rounded-2xl border p-5 space-y-3">
+              <h3 class="font-extrabold">نشر واجب جديد</h3>
+              <input id="fx-hw-title" required placeholder="عنوان الواجب" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <textarea id="fx-hw-desc" rows="3" placeholder="تفاصيل المطلوب..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <select id="fx-hw-grade" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">${fxGradeOptions('')}</select>
+                <input id="fx-hw-due" type="date" required class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                <input id="fx-hw-points" type="number" min="1" value="10" placeholder="الدرجة العظمى" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <input id="fx-hw-link" dir="ltr" placeholder="رابط مرفق (اختياري) https://..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">نشر الواجب</button>
+            </form>
+            <div class="space-y-3">
+              ${list.length ? list.map(a => {
+                const total = db.students.filter(s => s.grade === a.grade && s.active !== false).length;
+                const subs = (db.submissions || []).filter(x => x.assignmentId === a.id);
+                const graded = subs.filter(x => x.gradedAt).length;
+                return `
+                <div class="bg-white rounded-2xl border p-4 space-y-2">
+                  <div class="flex justify-between gap-3">
+                    <div><div class="font-bold text-sm">${escapeHtml(a.title)}</div><div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(a.grade)} • آخر موعد ${escapeHtml(a.dueDate)} • ${a.points} درجة</div></div>
+                    <button data-fx-hw-del="${a.id}" class="text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                  ${a.description ? `<p class="text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(a.description)}</p>` : ''}
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500">سلّم ${subs.length} من ${total} • صُحّح ${graded}</span>
+                    <button data-fx-hw-view="${a.id}" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold">التسليمات والتصحيح</button>
+                  </div>
+                </div>`;
+              }).join('') : `<div class="bg-white rounded-2xl border p-8 text-center text-sm text-slate-500">لم تنشر أي واجب بعد.</div>`}
+            </div>
+          </div>`;
+      }
+
+      function renderStudentAssignments() {
+        const me = fxMyStudent();
+        const today = todayDate();
+        const list = (db.assignments || []).filter(a => a.grade === me.grade)
+          .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
+        return `
+          <div class="max-w-3xl space-y-3">
+            ${list.length ? list.map(a => {
+              const sub = (db.submissions || []).find(x => x.assignmentId === a.id && x.studentId === me.id);
+              const link = safeUrl(a.link);
+              const overdue = a.dueDate < today && !sub;
+              let badge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${overdue ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${overdue ? 'متأخر — لم يُسلَّم' : 'لم يُسلَّم'}</span>`;
+              if (sub) badge = sub.gradedAt
+                ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">صُحّح: ${sub.score} / ${a.points}</span>`
+                : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border">تم التسليم${sub.late ? ' (متأخر)' : ''}</span>`;
+              return `
+              <div class="bg-white rounded-2xl border p-4 space-y-2">
+                <div class="flex items-start justify-between gap-3">
+                  <div><div class="font-bold text-sm">${escapeHtml(a.title)}</div><div class="text-[11px] text-slate-500 mt-0.5">آخر موعد ${escapeHtml(a.dueDate)} • ${a.points} درجة</div></div>
+                  ${badge}
+                </div>
+                ${a.description ? `<p class="text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(a.description)}</p>` : ''}
+                ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener" class="text-xs text-brand-600 font-bold underline break-all">${escapeHtml(link)}</a>` : ''}
+                ${sub && sub.feedback ? `<div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs"><b>ملاحظة المعلم:</b> ${escapeHtml(sub.feedback)}</div>` : ''}
+                <button data-fx-submit="${a.id}" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold">${sub ? 'تعديل التسليم' : 'تسليم الواجب'}</button>
+              </div>`;
+            }).join('') : `<div class="bg-white rounded-2xl border p-8 text-center text-sm text-slate-500">لا توجد واجبات لصفك حالياً.</div>`}
+          </div>`;
+      }
+
+      function openHwSubmissions(id) {
+        const a = (db.assignments || []).find(x => x.id === id);
+        if (!a) return;
+        const studs = db.students.filter(s => s.grade === a.grade && s.active !== false);
+        const rows = studs.map(s => {
+          const sub = (db.submissions || []).find(x => x.assignmentId === a.id && x.studentId === s.id);
+          if (!sub) return `<div class="p-3 flex items-center justify-between text-xs"><span class="font-bold">${escapeHtml(s.name)}</span><span class="text-rose-600 font-bold">لم يسلّم</span></div>`;
+          const link = safeUrl(sub.link);
+          return `
+            <div class="p-3 space-y-2 text-xs">
+              <div class="flex items-center justify-between"><span class="font-bold text-sm">${escapeHtml(s.name)}</span><span class="text-slate-400 font-en">${escapeHtml(sub.submittedAt || '')}${sub.late ? ' • متأخر' : ''}</span></div>
+              ${sub.text ? `<p class="p-2.5 rounded-lg bg-slate-50 border whitespace-pre-wrap">${escapeHtml(sub.text)}</p>` : ''}
+              ${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener" class="text-brand-600 font-bold underline break-all">${escapeHtml(link)}</a>` : ''}
+              <div class="flex gap-2 items-center">
+                <input data-fx-score="${sub.id}" type="number" min="0" max="${a.points}" value="${sub.gradedAt ? sub.score : ''}" placeholder="من ${a.points}" class="w-24 px-2.5 py-1.5 rounded-lg border text-xs" />
+                <input data-fx-fb="${sub.id}" value="${escapeHtml(sub.feedback || '')}" placeholder="ملاحظة للطالب" class="flex-1 px-2.5 py-1.5 rounded-lg border text-xs" />
+                <button data-fx-save-sub="${sub.id}" class="px-3 py-1.5 rounded-lg bg-brand-600 text-white font-bold">حفظ</button>
+              </div>
+            </div>`;
+        }).join('');
+        openModal(`
+          <div class="p-5 space-y-3">
+            <div class="flex justify-between items-start gap-3">
+              <div><h3 class="font-extrabold">${escapeHtml(a.title)}</h3><p class="text-[11px] text-slate-500">${escapeHtml(a.grade)} • الدرجة العظمى ${a.points}</p></div>
+              <button id="fx-modal-close" class="text-slate-400 text-xs font-bold">إغلاق</button>
+            </div>
+            <div class="max-h-[60vh] overflow-y-auto divide-y border rounded-xl">${rows || '<div class="p-6 text-center text-xs text-slate-500">لا يوجد طلاب في هذا الصف.</div>'}</div>
+          </div>`, 'max-w-2xl');
+        document.getElementById('fx-modal-close')?.addEventListener('click', () => { closeModal(); render(); });
+        document.querySelectorAll('[data-fx-save-sub]').forEach(b => b.addEventListener('click', () => {
+          const sub = (db.submissions || []).find(x => x.id === b.dataset.fxSaveSub);
+          if (!sub) return;
+          const raw = document.querySelector(`[data-fx-score="${sub.id}"]`).value.trim();
+          const score = raw === '' ? null : Number(raw);
+          if (score !== null && (isNaN(score) || score < 0 || score > a.points)) { showToast(`الدرجة يجب أن تكون بين 0 و ${a.points}.`, 'error'); return; }
+          sub.score = score;
+          sub.feedback = document.querySelector(`[data-fx-fb="${sub.id}"]`).value.trim();
+          sub.gradedAt = score === null ? '' : nowFormatted();
+          addAuditLog(session.user.name, session.role, `تصحيح واجب «${a.title}» للطالب ${sub.studentName}`, 'info');
+          showToast('تم حفظ التقييم', 'success');
+        }));
+      }
+
+      function openHwSubmit(id) {
+        const a = (db.assignments || []).find(x => x.id === id);
+        if (!a) return;
+        const me = fxMyStudent();
+        const sub = (db.submissions || []).find(x => x.assignmentId === a.id && x.studentId === me.id);
+        if (sub && sub.gradedAt) { showToast('تم تصحيح هذا الواجب ولا يمكن تعديل التسليم.', 'warning'); return; }
+        openModal(`
+          <form id="fx-sub-form" class="p-6 space-y-3">
+            <h3 class="font-extrabold">${escapeHtml(a.title)}</h3>
+            <textarea id="fx-sub-text" rows="5" placeholder="اكتب إجابتك هنا..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">${escapeHtml(sub ? sub.text : '')}</textarea>
+            <input id="fx-sub-link" dir="ltr" value="${escapeHtml(sub ? sub.link : '')}" placeholder="رابط الإجابة (Drive أو غيره) — اختياري" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <div class="flex gap-2">
+              <button type="button" id="fx-sub-cancel" class="flex-1 py-2.5 rounded-xl border text-sm font-bold">إلغاء</button>
+              <button type="submit" class="flex-1 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold">إرسال</button>
+            </div>
+          </form>`);
+        document.getElementById('fx-sub-cancel')?.addEventListener('click', closeModal);
+        document.getElementById('fx-sub-form')?.addEventListener('submit', e => {
+          e.preventDefault();
+          const text = document.getElementById('fx-sub-text').value.trim();
+          const link = safeUrl(document.getElementById('fx-sub-link').value);
+          if (!text && !link) { showToast('اكتب إجابة أو ضع رابطاً صحيحاً يبدأ بـ https://', 'error'); return; }
+          fxEnsure();
+          const late = a.dueDate < todayDate();
+          if (sub) { sub.text = text; sub.link = link; sub.submittedAt = nowFormatted(); sub.late = late; }
+          else db.submissions.push({ id: uid('sub'), assignmentId: a.id, studentId: me.id, studentName: me.name, text, link, submittedAt: nowFormatted(), late, score: null, feedback: '', gradedAt: '' });
+          addAuditLog(me.name, 'student', `تسليم واجب: ${a.title}`, 'info');
+          saveState(); closeModal(); showToast('تم تسليم الواجب', 'success'); render();
+        });
+      }
+
+      // ---- Question bank ----
+      function renderTeacherBank() {
+        const all = db.questionBank || [];
+        const subjects = Array.from(new Set(all.map(q => q.subject).filter(Boolean)));
+        const list = all.filter(q => (!fxBankFilter.subject || q.subject === fxBankFilter.subject) && (!fxBankFilter.grade || !q.grade || q.grade === fxBankFilter.grade));
+        const exams = (db.exams || []).filter(e => (e.questions || []).length);
+        const letters = ['أ', 'ب', 'ج', 'د'];
+        return `
+          <div class="max-w-3xl space-y-5">
+            <form id="fx-qb-form" class="bg-white rounded-2xl border p-5 space-y-3">
+              <h3 class="font-extrabold">إضافة سؤال لبنك الأسئلة</h3>
+              <textarea id="fx-qb-text" required rows="2" placeholder="نص السؤال..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="fx-qb-o0" required placeholder="أ" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="fx-qb-o1" required placeholder="ب" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="fx-qb-o2" placeholder="ج (اختياري)" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="fx-qb-o3" placeholder="د (اختياري)" class="px-3 py-2 rounded-xl border text-sm" />
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <select id="fx-qb-ans" class="px-3 py-2 rounded-xl border text-sm bg-white"><option value="0">الإجابة: أ</option><option value="1">الإجابة: ب</option><option value="2">الإجابة: ج</option><option value="3">الإجابة: د</option></select>
+                <input id="fx-qb-pts" type="number" min="1" value="2" class="px-3 py-2 rounded-xl border text-sm" />
+                <input id="fx-qb-subject" placeholder="المادة / الموضوع" class="px-3 py-2 rounded-xl border text-sm" />
+                <select id="fx-qb-grade" class="px-3 py-2 rounded-xl border text-sm bg-white">${fxGradeOptions('', 'كل الصفوف')}</select>
+              </div>
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm">حفظ في البنك</button>
+            </form>
+
+            <div class="bg-white rounded-2xl border p-4 flex flex-wrap gap-2 items-center text-xs">
+              <span class="font-bold">استيراد أسئلة من امتحان:</span>
+              <select id="fx-qb-exam" class="px-3 py-2 rounded-xl border bg-white min-w-0 flex-1">${exams.length ? exams.map(e => `<option value="${e.id}">${escapeHtml(e.title)}</option>`).join('') : '<option value="">لا توجد امتحانات</option>'}</select>
+              <button id="fx-qb-import" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">استيراد</button>
+            </div>
+
+            <div class="bg-white rounded-2xl border p-4 space-y-3">
+              <div class="flex flex-wrap gap-2 items-center justify-between text-xs">
+                <div class="flex gap-2">
+                  <select id="fx-qb-f-subject" class="px-3 py-2 rounded-xl border bg-white"><option value="">كل المواد</option>${subjects.map(s => `<option value="${escapeHtml(s)}" ${fxBankFilter.subject === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}</select>
+                  <select id="fx-qb-f-grade" class="px-3 py-2 rounded-xl border bg-white">${fxGradeOptions(fxBankFilter.grade, 'كل الصفوف')}</select>
+                </div>
+                <button id="fx-qb-use" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold">استخدام المحدد (${fxBankSel.size}) في امتحان جديد</button>
+              </div>
+              <div class="divide-y divide-slate-100">
+                ${list.length ? list.map(q => `
+                  <div class="py-3 flex gap-3 items-start">
+                    <input type="checkbox" data-fx-qb-sel="${q.id}" ${fxBankSel.has(q.id) ? 'checked' : ''} class="mt-1 w-4 h-4 accent-emerald-600" />
+                    <div class="flex-1 min-w-0 text-xs space-y-1">
+                      <div class="font-bold text-sm">${escapeHtml(q.text)}</div>
+                      <div class="text-slate-500">${q.options.map((o, i) => `<span class="${i === q.correctIndex ? 'text-emerald-700 font-bold' : ''}">${letters[i]}) ${escapeHtml(o)}</span>`).join(' • ')}</div>
+                      <div class="text-[11px] text-slate-400">${escapeHtml(q.subject || 'بدون مادة')} • ${escapeHtml(q.grade || 'كل الصفوف')} • ${q.points} درجة</div>
+                    </div>
+                    <button data-fx-qb-del="${q.id}" class="text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>`).join('') : `<div class="p-6 text-center text-sm text-slate-500">البنك فارغ أو لا توجد أسئلة مطابقة للفلتر.</div>`}
+              </div>
+            </div>
+          </div>`;
+      }
+
+      // ---- Student reports & certificates ----
+      function fxReportData(st) {
+        const rs = fxStudentResults(st.id).slice().sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)));
+        const hw = (db.assignments || []).filter(a => a.grade === st.grade);
+        const subs = (db.submissions || []).filter(s => s.studentId === st.id);
+        const graded = subs.filter(s => s.gradedAt && typeof s.score === 'number');
+        const hwAvg = graded.length ? Math.round(graded.reduce((t, s) => {
+          const a = (db.assignments || []).find(x => x.id === s.assignmentId);
+          return t + (a && a.points ? (s.score / a.points) * 100 : 0);
+        }, 0) / graded.length) : null;
+        const present = (db.liveSessions || []).filter(l => l.attendance && l.attendance[st.id] === 'present').length;
+        return {
+          rs, hw, subs, hwAvg, present,
+          avg: fxAvg(rs),
+          best: rs.length ? Math.max.apply(null, rs.map(r => Number(r.percent) || 0)) : 0,
+          passed: rs.filter(r => r.status === 'passed').length
+        };
+      }
+      function fxStatusLabel(s) { return s === 'passed' ? 'ناجح' : s === 'failed' ? 'راسب' : 'غير مكتمل'; }
+
+      function fxReportBlock(st) {
+        const d = fxReportData(st);
+        const stat = (label, val) => `<div class="bg-white rounded-2xl border p-4"><div class="text-[11px] text-slate-500 font-bold">${label}</div><div class="text-xl font-extrabold font-en mt-1">${val}</div></div>`;
+        const certs = d.rs.filter(r => r.status === 'passed' && Number(r.percent) >= CERT_MIN_PERCENT);
+        return `
+          <div class="space-y-4">
+            <div class="bg-white rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-3">
+              <div><div class="font-extrabold">${escapeHtml(st.name)}</div><div class="text-xs text-slate-500">${escapeHtml(st.grade)} • ${escapeHtml(st.studentCode || '')}</div></div>
+              <button data-fx-print-report="${st.id}" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">طباعة / حفظ PDF</button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              ${stat('عدد الامتحانات', d.rs.length)}${stat('متوسط النسبة', d.avg + '%')}${stat('أعلى نسبة', d.best + '%')}
+              ${stat('امتحانات ناجحة', d.passed)}${stat('الواجبات المسلّمة', d.subs.length + ' / ' + d.hw.length)}${stat('متوسط الواجبات', d.hwAvg === null ? '—' : d.hwAvg + '%')}
+            </div>
+            <p class="text-xs text-slate-500">حضور الحصص المباشرة: ${d.present} حصة</p>
+            <div class="bg-white rounded-2xl border overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead><tr class="bg-slate-50 text-slate-600"><th class="p-3 text-right">الامتحان</th><th class="p-3 text-right">التاريخ</th><th class="p-3 text-right">النسبة</th><th class="p-3 text-right">الحالة</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${d.rs.length ? d.rs.map(r => `<tr><td class="p-3 font-bold">${escapeHtml(r.examTitle)}</td><td class="p-3 font-en">${escapeHtml(String(r.submittedAt || '').slice(0, 10))}</td><td class="p-3 font-en font-bold">${Number(r.percent) || 0}%</td><td class="p-3">${fxStatusLabel(r.status)}</td></tr>`).join('') : `<tr><td colspan="4" class="p-6 text-center text-slate-500">لا توجد نتائج بعد.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+            <div class="bg-white rounded-2xl border p-4 space-y-2">
+              <h4 class="font-extrabold text-sm flex items-center gap-2"><i data-lucide="award" class="w-4 h-4 text-amber-500"></i>شهادات التقدير (نسبة ${CERT_MIN_PERCENT}% فأكثر)</h4>
+              ${certs.length ? certs.map(r => `
+                <div class="flex items-center justify-between gap-3 text-xs p-2.5 rounded-xl bg-amber-50/60 border border-amber-100">
+                  <span class="font-bold">${escapeHtml(r.examTitle)} — ${Number(r.percent)}%</span>
+                  <button data-fx-cert="${r.id}" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold">طباعة الشهادة</button>
+                </div>`).join('') : `<p class="text-xs text-slate-500">تظهر الشهادة هنا عند النجاح بنسبة ${CERT_MIN_PERCENT}% أو أكثر في أي امتحان.</p>`}
+            </div>
+          </div>`;
+      }
+      function renderStudentReport() { return `<div class="max-w-3xl">${fxReportBlock(fxMyStudent())}</div>`; }
+      function renderTeacherReports() {
+        const studs = db.students.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+        const st = studs.find(s => s.id === fxRepStudent);
+        return `
+          <div class="max-w-3xl space-y-4">
+            <div class="bg-white rounded-2xl border p-4">
+              <label class="block text-xs font-bold mb-1.5">اختر الطالب</label>
+              <select id="fx-rep-student" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                <option value="">— اختر —</option>
+                ${studs.map(s => `<option value="${s.id}" ${s.id === fxRepStudent ? 'selected' : ''}>${escapeHtml(s.name)} — ${escapeHtml(s.grade)}</option>`).join('')}
+              </select>
+            </div>
+            ${st ? fxReportBlock(st) : `<div class="bg-white rounded-2xl border p-8 text-center text-sm text-slate-500">اختر طالباً لعرض تقريره.</div>`}
+          </div>`;
+      }
+
+      function fxPrintReport(st) {
+        const d = fxReportData(st);
+        const pname = escapeHtml(db.settings.platformName || 'منصة نُخبة');
+        const hwRows = d.hw.map(a => {
+          const s = d.subs.find(x => x.assignmentId === a.id);
+          const st2 = !s ? 'لم يُسلَّم' : s.gradedAt ? `${s.score} / ${a.points}` : 'تم التسليم';
+          return `<tr><td>${escapeHtml(a.title)}</td><td>${escapeHtml(a.dueDate)}</td><td>${st2}</td></tr>`;
+        }).join('');
+        const body = `
+          <h1>${pname} — تقرير الطالب</h1>
+          <div class="muted">${escapeHtml(st.name)} • ${escapeHtml(st.grade)} • ${escapeHtml(st.studentCode || '')} • تاريخ التقرير ${todayDate()}</div>
+          <div class="grid">
+            <div class="stat">عدد الامتحانات<b>${d.rs.length}</b></div>
+            <div class="stat">متوسط النسبة<b>${d.avg}%</b></div>
+            <div class="stat">أعلى نسبة<b>${d.best}%</b></div>
+            <div class="stat">امتحانات ناجحة<b>${d.passed}</b></div>
+            <div class="stat">الواجبات المسلّمة<b>${d.subs.length} / ${d.hw.length}</b></div>
+            <div class="stat">حضور الحصص المباشرة<b>${d.present}</b></div>
+          </div>
+          <h2>نتائج الامتحانات</h2>
+          <table><tr><th>الامتحان</th><th>التاريخ</th><th>النسبة</th><th>الحالة</th></tr>
+          ${d.rs.map(r => `<tr><td>${escapeHtml(r.examTitle)}</td><td>${escapeHtml(String(r.submittedAt || '').slice(0, 10))}</td><td>${Number(r.percent) || 0}%</td><td>${fxStatusLabel(r.status)}</td></tr>`).join('') || '<tr><td colspan="4">لا توجد نتائج.</td></tr>'}</table>
+          <h2>الواجبات</h2>
+          <table><tr><th>الواجب</th><th>آخر موعد</th><th>الحالة / الدرجة</th></tr>${hwRows || '<tr><td colspan="3">لا توجد واجبات.</td></tr>'}</table>`;
+        fxPrint('تقرير ' + st.name, body, false);
+      }
+
+      function fxPrintCertificate(resId) {
+        const r = (db.results || []).find(x => x.id === resId);
+        if (!r) return;
+        const st = db.students.find(s => s.id === r.studentId);
+        const name = st ? st.name : r.studentName;
+        const body = `
+          <div class="cert">
+            <div class="ttl">شهادة تقدير</div>
+            <p>تمنح ${escapeHtml(db.settings.platformName || 'منصة نُخبة')} هذه الشهادة إلى الطالب / الطالبة</p>
+            <div><span class="name">${escapeHtml(name)}</span></div>
+            <p>تقديراً لتفوّقه في امتحان «${escapeHtml(r.examTitle)}»<br/>وحصوله على نسبة <b>${Number(r.percent)}%</b></p>
+            <div class="foot"><span>${escapeHtml(st ? st.grade : '')}</span><span>التاريخ: ${escapeHtml(String(r.submittedAt || todayDate()).slice(0, 10))}</span></div>
+          </div>`;
+        fxPrint('شهادة ' + name, body, true);
+      }
+
+      // ---- Weekly backup reminder (developer) ----
+      function fxBackupBanner() {
+        if (session.role !== 'developer' || fxBackupSnoozed) return '';
+        const last = Number(db.settings.lastBackupAt) || 0;
+        const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
+        if (last && days < 7) return '';
+        return `
+          <div id="fx-backup-banner" class="mb-5 p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-amber-900 font-bold">تذكير: ${last ? `مرّ ${days} يوم على آخر نسخة احتياطية` : 'لم يتم تحميل أي نسخة احتياطية بعد'} — بيانات المنصة محفوظة في هذا المتصفح فقط.</div>
+            <div class="flex gap-2">
+              <button id="fx-backup-now" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">تحميل نسخة الآن</button>
+              <button id="fx-backup-later" class="px-3.5 py-2 rounded-xl border border-amber-300 text-xs font-bold text-amber-900">لاحقاً</button>
+            </div>
+          </div>`;
+      }
+
+      // ---- Event binding for all new features ----
+      function bindFeatureEvents() {
+        if (activeExam || !session || !session.user) return;
+        fxEnsure();
+
+        if (session.role === 'developer') {
+          const main = document.querySelector('#app main');
+          if (main && !document.getElementById('fx-backup-banner')) main.insertAdjacentHTML('afterbegin', fxBackupBanner());
+          document.getElementById('fx-backup-now')?.addEventListener('click', () => {
+            db.settings.lastBackupAt = Date.now();
+            saveState();
+            downloadFile(JSON.stringify(db, null, 2), `nokhba_backup_${todayDate()}.json`, 'application/json;charset=utf-8');
+            showToast('تم تحميل النسخة الاحتياطية الكاملة', 'success');
+            document.getElementById('fx-backup-banner')?.remove();
+          });
+          document.getElementById('fx-backup-later')?.addEventListener('click', () => { fxBackupSnoozed = true; document.getElementById('fx-backup-banner')?.remove(); });
+        }
+
+        document.getElementById('fx-lb-grade')?.addEventListener('change', e => { fxLbGrade = e.target.value; render(); });
+
+        // homework (teacher)
+        document.getElementById('fx-hw-form')?.addEventListener('submit', e => {
+          e.preventDefault();
+          const title = document.getElementById('fx-hw-title').value.trim();
+          if (!title) return;
+          const a = {
+            id: uid('hw'), title,
+            description: document.getElementById('fx-hw-desc').value.trim(),
+            grade: document.getElementById('fx-hw-grade').value,
+            dueDate: document.getElementById('fx-hw-due').value,
+            points: Math.max(1, Number(document.getElementById('fx-hw-points').value) || 10),
+            link: safeUrl(document.getElementById('fx-hw-link').value),
+            teacherId: session.user.id, createdAt: nowFormatted()
+          };
+          db.assignments.unshift(a);
+          pushNotification('واجب جديد', `${a.title} — ${a.grade} — آخر موعد للتسليم ${a.dueDate}`, 'student');
+          addAuditLog(session.user.name, session.role, `نشر واجب: ${a.title}`, 'success');
+          saveState(); showToast('تم نشر الواجب', 'success'); render();
+        });
+        document.querySelectorAll('[data-fx-hw-del]').forEach(b => b.addEventListener('click', () => {
+          const a = db.assignments.find(x => x.id === b.dataset.fxHwDel);
+          if (!a) return;
+          confirmAction('حذف الواجب؟', `سيتم حذف «${a.title}» وجميع تسليمات الطلاب له.`, () => {
+            db.assignments = db.assignments.filter(x => x.id !== a.id);
+            db.submissions = db.submissions.filter(x => x.assignmentId !== a.id);
+            addAuditLog(session.user.name, session.role, `حذف واجب: ${a.title}`, 'danger');
+            saveState(); render();
+          });
+        }));
+        document.querySelectorAll('[data-fx-hw-view]').forEach(b => b.addEventListener('click', () => openHwSubmissions(b.dataset.fxHwView)));
+        // homework (student)
+        document.querySelectorAll('[data-fx-submit]').forEach(b => b.addEventListener('click', () => openHwSubmit(b.dataset.fxSubmit)));
+
+        // question bank
+        document.getElementById('fx-qb-form')?.addEventListener('submit', e => {
+          e.preventDefault();
+          const opts = [0, 1, 2, 3].map(i => document.getElementById('fx-qb-o' + i).value.trim()).filter(Boolean);
+          if (opts.length < 2) { showToast('أدخل خيارين على الأقل.', 'error'); return; }
+          db.questionBank.unshift({
+            id: uid('qb'),
+            text: document.getElementById('fx-qb-text').value.trim(),
+            options: opts,
+            correctIndex: Math.min(Number(document.getElementById('fx-qb-ans').value), opts.length - 1),
+            points: Math.max(1, Number(document.getElementById('fx-qb-pts').value) || 2),
+            subject: document.getElementById('fx-qb-subject').value.trim(),
+            grade: document.getElementById('fx-qb-grade').value,
+            teacherId: session.user.id
+          });
+          saveState(); showToast('تمت إضافة السؤال للبنك', 'success'); render();
+        });
+        document.getElementById('fx-qb-import')?.addEventListener('click', () => {
+          const ex = db.exams.find(x => x.id === document.getElementById('fx-qb-exam').value);
+          if (!ex) { showToast('اختر امتحاناً أولاً.', 'warning'); return; }
+          let added = 0;
+          (ex.questions || []).forEach(q => {
+            if (!q.text || !Array.isArray(q.options)) return;
+            if (db.questionBank.some(b => b.text === q.text)) return;
+            db.questionBank.push({ id: uid('qb'), text: q.text, options: q.options.slice(), correctIndex: q.correctIndex, points: q.points || 2, subject: ex.subject || '', grade: ex.grade || '', teacherId: session.user.id });
+            added++;
+          });
+          saveState(); showToast(added ? `تم استيراد ${added} سؤال للبنك` : 'كل أسئلة هذا الامتحان موجودة في البنك.', added ? 'success' : 'info'); render();
+        });
+        document.getElementById('fx-qb-f-subject')?.addEventListener('change', e => { fxBankFilter.subject = e.target.value; render(); });
+        document.getElementById('fx-qb-f-grade')?.addEventListener('change', e => { fxBankFilter.grade = e.target.value; render(); });
+        document.querySelectorAll('[data-fx-qb-sel]').forEach(c => c.addEventListener('change', () => {
+          if (c.checked) fxBankSel.add(c.dataset.fxQbSel); else fxBankSel.delete(c.dataset.fxQbSel);
+          const btn = document.getElementById('fx-qb-use');
+          if (btn) btn.textContent = `استخدام المحدد (${fxBankSel.size}) في امتحان جديد`;
+        }));
+        document.querySelectorAll('[data-fx-qb-del]').forEach(b => b.addEventListener('click', () => {
+          const q = db.questionBank.find(x => x.id === b.dataset.fxQbDel);
+          if (!q) return;
+          confirmAction('حذف السؤال من البنك؟', 'لن يتأثر أي امتحان نُشر سابقاً بهذا السؤال.', () => {
+            db.questionBank = db.questionBank.filter(x => x.id !== q.id);
+            fxBankSel.delete(q.id); saveState(); render();
+          });
+        }));
+        document.getElementById('fx-qb-use')?.addEventListener('click', () => {
+          const picked = db.questionBank.filter(q => fxBankSel.has(q.id));
+          if (!picked.length) { showToast('حدد سؤالاً واحداً على الأقل.', 'warning'); return; }
+          picked.forEach(q => manualQuestions.push({
+            id: uid('mq'), type: q.options.length === 2 ? 'tf' : 'mcq', text: q.text,
+            options: q.options.slice(), correctIndex: q.correctIndex, points: q.points
+          }));
+          fxBankSel.clear();
+          showToast(`تمت إضافة ${picked.length} سؤال إلى الامتحان اليدوي`, 'success');
+          viewHistory.push(activeView); activeView = 'exams'; render();
+        });
+
+        // reports & certificates
+        document.getElementById('fx-rep-student')?.addEventListener('change', e => { fxRepStudent = e.target.value; render(); });
+        document.querySelectorAll('[data-fx-print-report]').forEach(b => b.addEventListener('click', () => {
+          const st = db.students.find(s => s.id === b.dataset.fxPrintReport);
+          if (st) fxPrintReport(st);
+        }));
+        document.querySelectorAll('[data-fx-cert]').forEach(b => b.addEventListener('click', () => fxPrintCertificate(b.dataset.fxCert)));
       }
 
       // Boot
@@ -4778,13 +5400,13 @@
           const existingDev = db.developers.find(d => d.id === 'dev1');
           if (existingDev) {
             existingDev.code = 'DEV-9001';
-            existingDev.password = '98765432';
+            existingDev.password = '12345678';
             existingDev.active = true;
           } else {
             db.developers.unshift({
               id: 'dev1',
               code: 'DEV-9001',
-              password: '98765432',
+              password: '12345678',
               name: 'المطور الرئيسي',
               email: 'admin@nokhba.edu',
               active: true
