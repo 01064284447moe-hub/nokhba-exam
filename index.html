@@ -319,6 +319,7 @@
       const PASSKEY_STORE_KEY = 'nokhba_passkeys_v2';
       const LEGACY_PASSKEY_KEY = 'nokhba_passkeys_v1';
       const PURGE_USERS_FLAG = 'nokhba_purge_users_v4';
+      const RESTORE_DEV_FLAG = 'nokhba_restore_dev_v1';
       const PAGE_SIZE = 15;
 
       // Built-in seed: the owner's own exported data (nokhba_backup_2026-12-19).
@@ -4769,6 +4770,28 @@
           savePasskeys(loadPasskeys().filter(p => p.role === 'developer'));
           saveState();
           localStorage.setItem(PURGE_USERS_FLAG, '1');
+        }
+      } catch (e) {}
+      try {
+        if (!localStorage.getItem(RESTORE_DEV_FLAG)) {
+          if (!Array.isArray(db.developers)) db.developers = [];
+          const existingDev = db.developers.find(d => d.id === 'dev1');
+          if (existingDev) {
+            existingDev.code = 'DEV-9001';
+            existingDev.password = '98765432';
+            existingDev.active = true;
+          } else {
+            db.developers.unshift({
+              id: 'dev1',
+              code: 'DEV-9001',
+              password: '98765432',
+              name: 'المطور الرئيسي',
+              email: 'admin@nokhba.edu',
+              active: true
+            });
+          }
+          saveState();
+          localStorage.setItem(RESTORE_DEV_FLAG, '1');
         }
       } catch (e) {}
       restoreSession();
