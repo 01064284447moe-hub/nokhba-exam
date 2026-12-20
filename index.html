@@ -11,6 +11,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     // ---- Reskin palette: medad course site (deep green ink + warm cream) ----
     // brand/blue/sky/indigo/cyan share one deep-green ramp so every blue utility
@@ -737,12 +738,233 @@
       }
       ensureOwnerAccount();
 
+      // ============================================================
+      // SUPABASE CLOUD SYNC LAYER
+      // ============================================================
+      // ضع بيانات مشروعك من Supabase هنا للربط الدائم لجميع الأجهزة،
+      // أو أدخلها مباشرة من لوحة المطور ← إعدادات الموقع ← ربط Supabase.
+      const SUPABASE_CONFIG = {
+        url: 'https://opyicbmlkrqloseubiob.supabase.co',
+        anonKey: 'sb_publishable_x-h1ghpdSRoRjr_PFgOVFg_ad7N3_5K'
+      };
+      const SUPABASE_TABLE = 'platform_state';
+      const SUPABASE_ROW_ID = 'main';
+      const SUPABASE_CFG_KEY = 'nokhba_supabase_cfg_v1';
+
+      let sbClient = null;
+      let sbChannel = null;
+      let sbStatus = 'disabled'; // 'disabled' | 'connecting' | 'connected' | 'syncing' | 'error'
+      let sbLastSync = '';
+      let sbLastError = '';
+      let sbLastRemoteUpdatedAt = '';
+      let sbPushTimer = null;
+      let sbApplyingRemote = false;
+
+      function sbGetConfig() {
+        let localCfg = {};
+        try {
+          const raw = localStorage.getItem(SUPABASE_CFG_KEY);
+          if (raw) localCfg = JSON.parse(raw) || {};
+        } catch (e) {}
+        return {
+          url: String(localCfg.url || SUPABASE_CONFIG.url || '').trim().replace(/\/+$/, ''),
+          anonKey: String(localCfg.anonKey || SUPABASE_CONFIG.anonKey || '').trim()
+        };
+      }
+
+      function sbSaveConfig(url, anonKey) {
+        try {
+          if (!url && !anonKey) localStorage.removeItem(SUPABASE_CFG_KEY);
+          else localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url: url.trim().replace(/\/+$/, ''), anonKey: anonKey.trim() }));
+        } catch (e) {}
+      }
+
+      function sbIsConfigured() {
+        const cfg = sbGetConfig();
+        return !!(cfg.url && cfg.anonKey && /^https?:\/\//i.test(cfg.url));
+      }
+
+      function sbUpdateBadgeInDOM() {
+        const el = document.getElementById('sb-status-badge');
+        if (!el) return;
+        const meta = sbStatusMeta();
+        el.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${meta.cls}`;
+        el.textContent = meta.label;
+        const info = document.getElementById('sb-status-info');
+        if (info) info.textContent = sbLastError ? ('خطأ: ' + sbLastError) : (sbLastSync ? ('آخر مزامنة: ' + sbLastSync) : '');
+      }
+
+      function sbStatusMeta() {
+        if (sbStatus === 'connected') return { label: 'متصل بـ Supabase', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+        if (sbStatus === 'syncing') return { label: 'جاري المزامنة...', cls: 'bg-blue-50 text-brand-700 border-blue-200' };
+        if (sbStatus === 'connecting') return { label: 'جاري الاتصال...', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+        if (sbStatus === 'error') return { label: 'خطأ في الاتصال', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+        return { label: 'غير مربوط (تخزين محلي فقط)', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+      }
+
+      function sbApplyRemoteData(remoteData, updatedAt, silent) {
+        if (!remoteData || typeof remoteData !== 'object') return false;
+        sbApplyingRemote = true;
+        try {
+          db = normalizeState(Object.assign({}, JSON.parse(JSON.stringify(defaultState)), remoteData, {
+            settings: Object.assign({}, defaultState.settings, remoteData.settings || {})
+          }));
+          ensureOwnerAccount();
+          if (updatedAt) sbLastRemoteUpdatedAt = String(updatedAt);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+          if (session && session.user) {
+            const refreshed = findSessionUser(session.role, session.user.id);
+            if (refreshed && refreshed.active !== false) session.user = refreshed;
+          }
+          sbLastSync = nowFormatted();
+          sbLastError = '';
+          sbStatus = 'connected';
+          sbUpdateBadgeInDOM();
+          if (!activeExam && !silent) render();
+          return true;
+        } finally {
+          sbApplyingRemote = false;
+        }
+      }
+
+      function sbSchedulePush() {
+        if (sbApplyingRemote || !sbClient) return;
+        if (sbPushTimer) clearTimeout(sbPushTimer);
+        sbPushTimer = setTimeout(() => { sbPush(true); }, 600);
+      }
+
+      async function sbPush(silent = false) {
+        if (!sbClient) {
+          if (!silent) showToast('أدخل بيانات Supabase واحفظها أولاً.', 'warning');
+          return false;
+        }
+        sbStatus = 'syncing';
+        sbUpdateBadgeInDOM();
+        try {
+          const ts = new Date().toISOString();
+          const { error } = await sbClient
+            .from(SUPABASE_TABLE)
+            .upsert({ id: SUPABASE_ROW_ID, data: db, updated_at: ts }, { onConflict: 'id' });
+          if (error) throw error;
+          sbLastRemoteUpdatedAt = ts;
+          sbLastSync = nowFormatted();
+          sbLastError = '';
+          sbStatus = 'connected';
+          sbUpdateBadgeInDOM();
+          if (!silent) showToast('تم رفع البيانات إلى Supabase بنجاح.', 'success');
+          return true;
+        } catch (err) {
+          sbLastError = (err && err.message) ? err.message : 'تعذر الرفع إلى Supabase';
+          sbStatus = 'error';
+          sbUpdateBadgeInDOM();
+          if (!silent) showToast('فشل الرفع إلى Supabase: ' + sbLastError, 'error');
+          return false;
+        }
+      }
+
+      async function sbPull(silent = false, pushIfMissing = true) {
+        if (!sbClient) {
+          if (!silent) showToast('أدخل بيانات Supabase واحفظها أولاً.', 'warning');
+          return false;
+        }
+        sbStatus = 'syncing';
+        sbUpdateBadgeInDOM();
+        try {
+          const { data, error } = await sbClient
+            .from(SUPABASE_TABLE)
+            .select('data, updated_at')
+            .eq('id', SUPABASE_ROW_ID)
+            .maybeSingle();
+          if (error) throw error;
+          if (!data || !data.data || Object.keys(data.data).length === 0) {
+            if (pushIfMissing) {
+              const pushed = await sbPush(true);
+              if (pushed && !silent) showToast('تم تهيئة Supabase ورفع بياناتك الحالية بنجاح.', 'success');
+              return pushed;
+            }
+            sbStatus = 'connected';
+            sbLastError = '';
+            sbUpdateBadgeInDOM();
+            return false;
+          }
+          sbApplyRemoteData(data.data, data.updated_at, false);
+          if (!silent) showToast('تم سحب أحدث البيانات من Supabase.', 'success');
+          return true;
+        } catch (err) {
+          sbLastError = (err && err.message) ? err.message : 'تعذر القراءة من Supabase';
+          sbStatus = 'error';
+          sbUpdateBadgeInDOM();
+          if (!silent) showToast('فشل الاتصال بـ Supabase: ' + sbLastError, 'error');
+          return false;
+        }
+      }
+
+      function sbSubscribe() {
+        if (!sbClient) return;
+        try {
+          if (sbChannel) { sbClient.removeChannel(sbChannel); sbChannel = null; }
+          sbChannel = sbClient
+            .channel('nokhba-platform-sync')
+            .on('postgres_changes', {
+              event: '*',
+              schema: 'public',
+              table: SUPABASE_TABLE,
+              filter: `id=eq.${SUPABASE_ROW_ID}`
+            }, payload => {
+              const row = payload && payload.new;
+              if (!row || !row.data) return;
+              if (row.updated_at && String(row.updated_at) === sbLastRemoteUpdatedAt) return;
+              if (activeExam) return; // لا نقاطع طالباً أثناء تأدية الامتحان
+              sbApplyRemoteData(row.data, row.updated_at, false);
+            })
+            .subscribe();
+        } catch (e) {
+          console.warn('Supabase realtime unavailable:', e);
+        }
+      }
+
+      async function sbInit(silent = true) {
+        if (sbChannel && sbClient) {
+          try { sbClient.removeChannel(sbChannel); } catch (e) {}
+          sbChannel = null;
+        }
+        sbClient = null;
+        sbLastError = '';
+        if (!sbIsConfigured()) {
+          sbStatus = 'disabled';
+          sbUpdateBadgeInDOM();
+          return false;
+        }
+        if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+          sbStatus = 'error';
+          sbLastError = 'تعذر تحميل مكتبة @supabase/supabase-js';
+          sbUpdateBadgeInDOM();
+          return false;
+        }
+        const cfg = sbGetConfig();
+        sbStatus = 'connecting';
+        sbUpdateBadgeInDOM();
+        try {
+          sbClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+          const ok = await sbPull(silent, true);
+          if (ok) sbSubscribe();
+          return ok;
+        } catch (err) {
+          sbStatus = 'error';
+          sbLastError = (err && err.message) ? err.message : 'تعذر إنشاء اتصال Supabase';
+          sbUpdateBadgeInDOM();
+          if (!silent) showToast('فشل الربط بـ Supabase: ' + sbLastError, 'error');
+          return false;
+        }
+      }
+
       function saveState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
         } catch (e) {
           showToast('تنبيه: مساحة التخزين المحلية ممتلئة (جرب ملفاً أصغر أو رابطاً خارجياً).', 'warning');
         }
+        if (!sbApplyingRemote) sbSchedulePush();
       }
 
       function addAuditLog(actor, role, action, level = 'info') {
@@ -4587,6 +4809,33 @@
               <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">حفظ الإعدادات</button>
             </form>
 
+            <form id="dev-supabase-form" class="bg-white rounded-2xl border p-6 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-extrabold flex items-center gap-2"><i data-lucide="database" class="w-5 h-5 text-emerald-600"></i>ربط قاعدة البيانات السحابية (Supabase)</h3>
+                <span id="sb-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${sbStatusMeta().cls}">${sbStatusMeta().label}</span>
+              </div>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                اربط المنصة بمشروعك على Supabase لمزامنة الحسابات والامتحانات والنتائج بين جميع الأجهزة لحظياً. شغّل أولاً ملف <code>supabase_setup.sql</code> في SQL Editor داخل مشروعك، ثم أدخل القيمتين من <strong>Project Settings → API</strong>.
+              </p>
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-xs font-bold mb-1">Project URL</label>
+                  <input id="sb-url" dir="ltr" type="url" value="${escapeHtml(sbGetConfig().url)}" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3.5 py-2 rounded-xl border text-sm font-en" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold mb-1">anon public key</label>
+                  <input id="sb-anon-key" dir="ltr" type="password" value="${escapeHtml(sbGetConfig().anonKey)}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3.5 py-2 rounded-xl border text-sm font-en" />
+                </div>
+              </div>
+              <div id="sb-status-info" class="text-[11px] ${sbLastError ? 'text-rose-600 font-bold' : 'text-slate-500'}">${sbLastError ? ('خطأ: ' + escapeHtml(sbLastError)) : (sbLastSync ? ('آخر مزامنة: ' + escapeHtml(sbLastSync)) : '')}</div>
+              <div class="flex flex-wrap gap-2.5">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">حفظ وربط</button>
+                <button type="button" id="sb-btn-push" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">رفع البيانات الحالية</button>
+                <button type="button" id="sb-btn-pull" class="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold hover:bg-slate-50">سحب من السحابة</button>
+                ${sbIsConfigured() ? `<button type="button" id="sb-btn-disconnect" class="px-4 py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-50">فصل الربط</button>` : ''}
+              </div>
+            </form>
+
             <div class="bg-white rounded-2xl border p-6 space-y-4">
               <h3 class="font-extrabold">النسخ الاحتياطي والاستعادة</h3>
               <p class="text-xs text-slate-500">قم بتحميل نسخة كاملة من بيانات المنصة (طلاب، مدرسين، امتحانات، فيديوهات، نتائج) أو استعادتها في أي وقت.</p>
@@ -4783,6 +5032,37 @@
             saveState(); render();
           });
         }); });
+
+        // Supabase settings
+        document.getElementById('dev-supabase-form')?.addEventListener('submit', async e => {
+          e.preventDefault();
+          const url = document.getElementById('sb-url').value.trim().replace(/\/+$/, '');
+          const anonKey = document.getElementById('sb-anon-key').value.trim();
+          if (!url || !anonKey || !/^https?:\/\//i.test(url)) {
+            showToast('أدخل Project URL و anon key صحيحين.', 'error');
+            return;
+          }
+          sbSaveConfig(url, anonKey);
+          const ok = await sbInit(false);
+          if (ok) render();
+        });
+        document.getElementById('sb-btn-push')?.addEventListener('click', async () => {
+          await sbPush(false);
+        });
+        document.getElementById('sb-btn-pull')?.addEventListener('click', async () => {
+          await sbPull(false, false);
+        });
+        document.getElementById('sb-btn-disconnect')?.addEventListener('click', () => {
+          sbSaveConfig('', '');
+          if (sbChannel && sbClient) { try { sbClient.removeChannel(sbChannel); } catch (e) {} }
+          sbChannel = null;
+          sbClient = null;
+          sbStatus = 'disabled';
+          sbLastError = '';
+          sbLastSync = '';
+          showToast('تم فصل الربط بـ Supabase (تم الاحتفاظ بالنسخة المحلية).', 'info');
+          render();
+        });
 
         // Logs & Settings
         document.getElementById('dev-clear-logs')?.addEventListener('click', () => { db.auditLogs = []; saveState(); render(); });
@@ -5419,6 +5699,9 @@ th { background: #edefe6; }
       restoreSession();
       applyTheme();
       render();
+      if (sbIsConfigured()) {
+        sbInit(true);
+      }
     })();
   </script>
 </body>
