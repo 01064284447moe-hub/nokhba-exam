@@ -759,6 +759,7 @@
       let sbLastRemoteUpdatedAt = '';
       let sbPushTimer = null;
       let sbApplyingRemote = false;
+      let sbInitialPullDone = false;
 
       function sbGetConfig() {
         let localCfg = {};
@@ -792,6 +793,11 @@
         el.textContent = meta.label;
         const info = document.getElementById('sb-status-info');
         if (info) info.textContent = sbLastError ? ('خطأ: ' + sbLastError) : (sbLastSync ? ('آخر مزامنة: ' + sbLastSync) : '');
+        const loginBadge = document.getElementById('sb-login-status');
+        if (loginBadge) {
+          loginBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${meta.cls}`;
+          loginBadge.textContent = meta.label;
+        }
       }
 
       function sbStatusMeta() {
@@ -828,7 +834,7 @@
       }
 
       function sbSchedulePush() {
-        if (sbApplyingRemote || !sbClient) return;
+        if (sbApplyingRemote || !sbClient || !sbInitialPullDone) return;
         if (sbPushTimer) clearTimeout(sbPushTimer);
         sbPushTimer = setTimeout(() => { sbPush(true); }, 600);
       }
@@ -845,6 +851,7 @@
           const { error } = await sbClient
             .from(SUPABASE_TABLE)
             .upsert({ id: SUPABASE_ROW_ID, data: db, updated_at: ts }, { onConflict: 'id' });
+          sbInitialPullDone = true;
           if (error) throw error;
           sbLastRemoteUpdatedAt = ts;
           sbLastSync = nowFormatted();
@@ -877,6 +884,7 @@
             .maybeSingle();
           if (error) throw error;
           if (!data || !data.data || Object.keys(data.data).length === 0) {
+            sbInitialPullDone = true;
             if (pushIfMissing) {
               const pushed = await sbPush(true);
               if (pushed && !silent) showToast('تم تهيئة Supabase ورفع بياناتك الحالية بنجاح.', 'success');
@@ -887,6 +895,7 @@
             sbUpdateBadgeInDOM();
             return false;
           }
+          sbInitialPullDone = true;
           sbApplyRemoteData(data.data, data.updated_at, false);
           if (!silent) showToast('تم سحب أحدث البيانات من Supabase.', 'success');
           return true;
@@ -2129,6 +2138,12 @@
                   <button data-login-tab="developer" class="py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition ${loginTab === 'developer' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">المطور</button>
                   ${showRegTab ? `<button data-login-tab="register" class="py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition ${loginTab === 'register' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">طالب جديد</button>` : ''}
                 </div>
+
+                ${sbIsConfigured() ? `
+                  <div class="flex justify-center lg:justify-start">
+                    <span id="sb-login-status" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${sbStatusMeta().cls}">${sbStatusMeta().label}</span>
+                  </div>
+                ` : ''}
 
                 <!-- Card -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
@@ -5664,38 +5679,41 @@ th { background: #edefe6; }
       // One-time purge: passkey records written by earlier builds (including the fake
       // device-token entries) are dropped here so nothing stale stays on the device.
       try { localStorage.removeItem(LEGACY_PASSKEY_KEY); } catch (e) {}
-      try {
-        if (!localStorage.getItem(PURGE_USERS_FLAG)) {
-          db.teachers = [];
-          db.students = [];
-          db.registrationRequests = [];
-          savePasskeys(loadPasskeys().filter(p => p.role === 'developer'));
-          saveState();
-          localStorage.setItem(PURGE_USERS_FLAG, '1');
-        }
-      } catch (e) {}
-      try {
-        if (!localStorage.getItem(RESTORE_DEV_FLAG)) {
-          if (!Array.isArray(db.developers)) db.developers = [];
-          const existingDev = db.developers.find(d => d.id === 'dev1');
-          if (existingDev) {
-            existingDev.code = 'DEV-9001';
-            existingDev.password = '12345678';
-            existingDev.active = true;
-          } else {
-            db.developers.unshift({
-              id: 'dev1',
-              code: 'DEV-9001',
-              password: '12345678',
-              name: 'المطور الرئيسي',
-              email: 'admin@nokhba.edu',
-              active: true
-            });
+      // عند ربط Supabase، لا ننفذ المسح المحلي القديم على الأجهزة الجديدة حتى لا تمسح بيانات السحابة
+      if (!sbIsConfigured()) {
+        try {
+          if (!localStorage.getItem(PURGE_USERS_FLAG)) {
+            db.teachers = [];
+            db.students = [];
+            db.registrationRequests = [];
+            savePasskeys(loadPasskeys().filter(p => p.role === 'developer'));
+            saveState();
+            localStorage.setItem(PURGE_USERS_FLAG, '1');
           }
-          saveState();
-          localStorage.setItem(RESTORE_DEV_FLAG, '1');
-        }
-      } catch (e) {}
+        } catch (e) {}
+        try {
+          if (!localStorage.getItem(RESTORE_DEV_FLAG)) {
+            if (!Array.isArray(db.developers)) db.developers = [];
+            const existingDev = db.developers.find(d => d.id === 'dev1');
+            if (existingDev) {
+              existingDev.code = 'DEV-9001';
+              existingDev.password = '12345678';
+              existingDev.active = true;
+            } else {
+              db.developers.unshift({
+                id: 'dev1',
+                code: 'DEV-9001',
+                password: '12345678',
+                name: 'المطور الرئيسي',
+                email: 'admin@nokhba.edu',
+                active: true
+              });
+            }
+            saveState();
+            localStorage.setItem(RESTORE_DEV_FLAG, '1');
+          }
+        } catch (e) {}
+      }
       restoreSession();
       applyTheme();
       render();
