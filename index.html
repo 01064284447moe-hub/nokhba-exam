@@ -1113,6 +1113,357 @@
         }
       }
 
+
+      // ============================================================
+      // SINGLE-DEVICE SESSIONS (one account open on one device at a time)
+      // ============================================================
+      // The database side lives in the same Supabase project:
+      //   claim_session(p_account, p_device, p_label) -> 'ok' | 'busy'
+      //   touch_session(p_account, p_device)          -> boolean (still active?)
+      //   release_session(p_account, p_device)
+      // and the readable table account_sessions feeds the devices panel.
+      // Every call here is best-effort: if Supabase is not configured or an RPC
+      // fails, the user still gets in. A network hiccup must never lock a
+      // student out of an exam.
+      const NK_DEVICE_KEY = 'nokhba_device_id_v1';
+      const NK_HEARTBEAT_MS = 60000;
+      let nkSessionClientRef = null;
+      let nkHeartbeatTimer = null;
+      let nkHeartbeatAccount = '';
+      let nkDeviceIdCache = '';
+      let nkSessionLostPending = false;
+      let nkSkipRelease = false;
+
+      function nkSessionClient() {
+        if (nkSessionClientRef) return nkSessionClientRef;
+        if (!sbIsConfigured()) return null;
+        if (!window.supabase || typeof window.supabase.createClient !== 'function') return null;
+        try {
+          const cfg = sbGetConfig();
+          nkSessionClientRef = window.supabase.createClient(cfg.url, cfg.anonKey);
+        } catch (e) {
+          nkSessionClientRef = null;
+        }
+        return nkSessionClientRef;
+      }
+
+      function nkUuid() {
+        try {
+          if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+        } catch (e) {}
+        const bytes = new Uint8Array(16);
+        try { crypto.getRandomValues(bytes); } catch (e) { for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256); }
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.prototype.map.call(bytes, b => ('0' + b.toString(16)).slice(-2)).join('');
+        return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+      }
+
+      // Stable per-browser device id: generated once, kept in localStorage.
+      function nkDeviceId() {
+        if (nkDeviceIdCache) return nkDeviceIdCache;
+        let id = '';
+        try { id = localStorage.getItem(NK_DEVICE_KEY) || ''; } catch (e) {}
+        if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) {
+          id = nkUuid();
+          try { localStorage.setItem(NK_DEVICE_KEY, id); } catch (e) {}
+        }
+        nkDeviceIdCache = id;
+        return id;
+      }
+
+      // "Chrome على أندرويد" / "Safari على آيفون" / "Chrome على ويندوز"
+      function nkDeviceLabel() {
+        const ua = String(navigator.userAgent || '');
+        let browser = 'المتصفح';
+        if (/Edg\//.test(ua)) browser = 'Edge';
+        else if (/OPR\/|Opera/.test(ua)) browser = 'Opera';
+        else if (/SamsungBrowser/.test(ua)) browser = 'Samsung Internet';
+        else if (/Firefox\/|FxiOS/.test(ua)) browser = 'Firefox';
+        else if (/CriOS/.test(ua)) browser = 'Chrome';
+        else if (/Chrome\//.test(ua)) browser = 'Chrome';
+        else if (/Safari\//.test(ua)) browser = 'Safari';
+        let os = 'جهاز';
+        if (/iPhone|iPod/.test(ua)) os = 'آيفون';
+        else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && /Mobile/.test(ua))) os = 'آيباد';
+        else if (/Android/.test(ua)) os = /Mobile/.test(ua) ? 'أندرويد' : 'تابلت أندرويد';
+        else if (/Windows/.test(ua)) os = 'ويندوز';
+        else if (/Macintosh|Mac OS X/.test(ua)) os = 'ماك';
+        else if (/CrOS/.test(ua)) os = 'كروم بوك';
+        else if (/Linux/.test(ua)) os = 'لينكس';
+        return browser + ' على ' + os;
+      }
+
+      // One stable string per account. The role prefix keeps a teacher code and
+      // a student username from ever colliding.
+      function nkAccountId(role, user) {
+        if (!user) return '';
+        const ident = role === 'student'
+          ? String(user.username || user.id || '')
+          : String(user.code || user.username || user.id || '');
+        return String(role + ':' + ident).toLowerCase();
+      }
+
+      function nkPlural(n, forms) {
+        if (n === 1) return forms[0];
+        if (n === 2) return forms[1];
+        if (n <= 10) return n + ' ' + forms[2];
+        return n + ' ' + forms[3];
+      }
+
+      function nkTimeAgo(iso) {
+        if (!iso) return 'غير معروف';
+        const t = new Date(iso).getTime();
+        if (!t) return 'غير معروف';
+        const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+        if (sec < 60) return 'الآن';
+        const min = Math.round(sec / 60);
+        if (min < 60) return 'قبل ' + nkPlural(min, ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة']);
+        const hr = Math.round(min / 60);
+        if (hr < 24) return 'قبل ' + nkPlural(hr, ['ساعة', 'ساعتين', 'ساعات', 'ساعة']);
+        const day = Math.round(hr / 24);
+        if (day < 30) return 'قبل ' + nkPlural(day, ['يوم', 'يومين', 'أيام', 'يوم']);
+        return new Date(t).toLocaleDateString('ar-EG');
+      }
+
+      // Which device holds the account right now (used to name it in the message).
+      async function nkActiveDeviceLabel(account, device) {
+        const client = nkSessionClient();
+        if (!client) return '';
+        try {
+          const { data, error } = await client
+            .from('account_sessions')
+            .select('device_id,device_label,last_seen,is_active')
+            .eq('account_id', account)
+            .eq('is_active', true)
+            .limit(10);
+          if (error) throw error;
+          const row = (data || []).find(r => String(r.device_id || '') !== String(device));
+          return row ? String(row.device_label || '') : '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      async function nkClaimSession(account, device, label, wantLabel) {
+        const client = nkSessionClient();
+        if (!client || !account) return { ok: true, skipped: true };
+        try {
+          const { data, error } = await client.rpc('claim_session', { p_account: account, p_device: device, p_label: label });
+          if (error) throw error;
+          const res = String(data == null ? '' : data).trim().toLowerCase();
+          if (res === 'busy') return { ok: false, busy: true, otherLabel: wantLabel ? await nkActiveDeviceLabel(account, device) : '' };
+          return { ok: true, result: res };
+        } catch (err) {
+          console.warn('[sessions] claim failed, letting the user in:', err && err.message ? err.message : err);
+          return { ok: true, failed: true };
+        }
+      }
+
+      async function nkTouchSession(account, device) {
+        const client = nkSessionClient();
+        if (!client || !account) return true;
+        try {
+          const { data, error } = await client.rpc('touch_session', { p_account: account, p_device: device });
+          if (error) throw error;
+          return data === false ? false : true;
+        } catch (err) {
+          // Network trouble is not a takeover: keep the session.
+          console.warn('[sessions] heartbeat failed:', err && err.message ? err.message : err);
+          return true;
+        }
+      }
+
+      function nkReleaseSession(account, device) {
+        const client = nkSessionClient();
+        if (!client || !account) return;
+        try {
+          Promise.resolve(client.rpc('release_session', { p_account: account, p_device: device }))
+            .catch(err => console.warn('[sessions] release failed:', err && err.message ? err.message : err));
+        } catch (e) {}
+      }
+
+      function nkStopHeartbeat() {
+        if (nkHeartbeatTimer) { clearInterval(nkHeartbeatTimer); nkHeartbeatTimer = null; }
+        nkHeartbeatAccount = '';
+      }
+
+      function nkStartHeartbeat() {
+        if (!session || !session.user || nkRoleExempt(session.role)) { nkStopHeartbeat(); return; }
+        const account = nkAccountId(session.role, session.user);
+        if (nkHeartbeatTimer && nkHeartbeatAccount === account) return;
+        nkStopHeartbeat();
+        if (!nkSessionClient()) return;
+        nkHeartbeatAccount = account;
+        nkHeartbeatTimer = setInterval(nkHeartbeatTick, NK_HEARTBEAT_MS);
+      }
+
+      async function nkHeartbeatTick() {
+        if (!session || !session.user) { nkStopHeartbeat(); return; }
+        const account = nkAccountId(session.role, session.user);
+        const alive = await nkTouchSession(account, nkDeviceId());
+        if (alive) return;
+        nkOnSessionLost();
+      }
+
+      function nkOnSessionLost() {
+        nkStopHeartbeat();
+        if (activeExam) {
+          // Never throw a student out of a running exam: the answers would be
+          // lost. The session drops as soon as the exam is handed in.
+          nkSessionLostPending = true;
+          showToast('الحساب مفتوح على جهاز تاني. سلّم الامتحان الأول وهتخرج من الحساب.', 'warning');
+          return;
+        }
+        nkDropSession();
+      }
+
+      function nkDropSession() {
+        nkSessionLostPending = false;
+        nkSkipRelease = true;
+        try { clearSession(); } finally { nkSkipRelease = false; }
+        showToast('الحساب اتفتح على جهاز تاني فاتقفلت الجلسة على الجهاز ده.', 'error');
+        render();
+      }
+
+      function nkShowBusyMessage(otherLabel) {
+        const who = otherLabel
+          ? 'الحساب ده شغال دلوقتي على <strong>' + escapeHtml(otherLabel) + '</strong>.'
+          : 'الحساب ده شغال دلوقتي على جهاز تاني.';
+        openModal(`
+          <div class="p-6 space-y-4 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 mx-auto flex items-center justify-center"><i data-lucide="monitor-smartphone" class="w-7 h-7"></i></div>
+            <h3 class="text-lg font-extrabold text-slate-900">الحساب مفتوح على جهاز تاني</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">${who} اقفله من هناك الأول (زر «تسجيل الخروج»)، وبعد كده ادخل من هنا.</p>
+            <p class="text-[11px] text-slate-500">الحساب بيفتح على جهاز واحد بس في نفس الوقت، عشان محدش ياخد امتحان مكانك.</p>
+            <button id="btn-busy-ok" class="w-full py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold">تمام</button>
+          </div>
+        `, 'max-w-sm');
+        document.getElementById('btn-busy-ok')?.addEventListener('click', closeModal);
+      }
+
+      // The developer account runs the platform from more than one device, so
+      // the one-device rule is for students and teachers only. The developer is
+      // still recorded in account_sessions for the devices panel.
+      function nkRoleExempt(role) {
+        return role === 'developer';
+      }
+
+      // Called after the password check and before the session is created.
+      async function nkAdmitLogin(role, user) {
+        const account = nkAccountId(role, user);
+        if (nkRoleExempt(role)) {
+          nkClaimSession(account, nkDeviceId(), nkDeviceLabel()).catch(() => {});
+          return true;
+        }
+        const claim = await nkClaimSession(account, nkDeviceId(), nkDeviceLabel(), true);
+        if (claim.ok) return true;
+        nkShowBusyMessage(claim.otherLabel);
+        return false;
+      }
+
+      function nkDevicesButton() {
+        return `<button type="button" data-nk-devices="1" title="الأجهزة المرتبطة بالحساب" aria-label="الأجهزة المرتبطة بالحساب" class="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-brand-700 shrink-0"><i data-lucide="monitor-smartphone" class="w-4 h-4"></i></button>`;
+      }
+
+      function nkDevicesNote(text) {
+        return `<div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-4 text-center text-xs text-slate-600 leading-relaxed">${escapeHtml(text)}</div>`;
+      }
+
+      function nkDeviceIcon(label) {
+        if (/آيباد|تابلت/.test(label)) return 'tablet';
+        if (/آيفون|أندرويد/.test(label)) return 'smartphone';
+        if (/ويندوز|ماك|لينكس|كروم بوك/.test(label)) return 'laptop';
+        return 'monitor-smartphone';
+      }
+
+      function nkDeviceRow(row, currentDevice) {
+        const isCurrent = String(row.device_id || '') === String(currentDevice);
+        const active = row.is_active !== false;
+        const label = String(row.device_label || 'جهاز غير معروف');
+        const seen = nkTimeAgo(row.last_seen);
+        const started = row.logged_in_at ? nkTimeAgo(row.logged_in_at) : '';
+        return `<div class="rounded-xl border ${isCurrent ? 'border-brand-200 bg-brand-50/40' : 'border-slate-200 bg-white'} p-3.5 flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl ${active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'} flex items-center justify-center shrink-0"><i data-lucide="${nkDeviceIcon(label)}" class="w-4 h-4"></i></div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(label)}</span>
+              ${isCurrent ? '<span class="px-1.5 py-0.5 rounded-md bg-brand-600 text-white text-[10px] font-bold">الجهاز ده</span>' : ''}
+              ${active ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">مفتوح</span>' : '<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">مقفول</span>'}
+            </div>
+            <div class="text-[11px] text-slate-500 mt-1">آخر ظهور: ${escapeHtml(seen)}${started ? ' · بدأت الجلسة ' + escapeHtml(started) : ''}</div>
+          </div>
+        </div>`;
+      }
+
+      async function openDevicesPanel() {
+        if (!session || !session.user) return;
+        const account = nkAccountId(session.role, session.user);
+        const device = nkDeviceId();
+        openModal(`
+          <div class="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center shrink-0"><i data-lucide="monitor-smartphone" class="w-4 h-4"></i></div>
+              <div><div class="font-extrabold text-slate-900 text-sm">الأجهزة المرتبطة بالحساب</div><div class="text-[11px] text-slate-500">${nkRoleExempt(session.role) ? 'حساب المطور مسموح يفتح على أكتر من جهاز في نفس الوقت' : 'الحساب بيفتح على جهاز واحد بس في نفس الوقت'}</div></div>
+            </div>
+            <button id="btn-devices-close" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0" aria-label="إغلاق"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div id="nk-devices-body" class="p-5 space-y-2.5 max-h-[60vh] overflow-y-auto">
+            ${nkDevicesNote('جاري تحميل الأجهزة...')}
+          </div>
+        `, 'max-w-md');
+        document.getElementById('btn-devices-close')?.addEventListener('click', closeModal);
+        const body = document.getElementById('nk-devices-body');
+        const client = nkSessionClient();
+        if (!client) {
+          if (body) body.innerHTML = nkDevicesNote('الربط بالسحابة مش متظبط، فمفيش قائمة أجهزة تتقرأ دلوقتي.');
+          return;
+        }
+        try {
+          const { data, error } = await client
+            .from('account_sessions')
+            .select('device_id,device_label,is_active,logged_in_at,last_seen')
+            .eq('account_id', account)
+            .order('last_seen', { ascending: false })
+            .limit(20);
+          if (error) throw error;
+          const rows = data || [];
+          if (!body) return;
+          if (!rows.length) { body.innerHTML = nkDevicesNote('مفيش أجهزة مسجلة للحساب ده لحد الآن.'); return; }
+          body.innerHTML = rows.map(r => nkDeviceRow(r, device)).join('');
+          if (window.lucide) lucide.createIcons({ nodes: [body] });
+        } catch (err) {
+          console.warn('[sessions] devices list failed:', err && err.message ? err.message : err);
+          if (body) body.innerHTML = nkDevicesNote('تعذر تحميل قائمة الأجهزة. اقفل النافذة وجرّب تاني.');
+        }
+      }
+
+      function nkBindDevicesButton() {
+        document.addEventListener('click', ev => {
+          const btn = ev.target && ev.target.closest ? ev.target.closest('[data-nk-devices]') : null;
+          if (!btn) return;
+          ev.preventDefault();
+          openDevicesPanel();
+        });
+      }
+
+      // On a reload the session comes back from localStorage; make sure this
+      // device still holds the account.
+      async function nkBootSession() {
+        if (!session || !session.user) return;
+        if (nkRoleExempt(session.role)) {
+          nkClaimSession(nkAccountId(session.role, session.user), nkDeviceId(), nkDeviceLabel()).catch(() => {});
+          return;
+        }
+        const claim = await nkClaimSession(nkAccountId(session.role, session.user), nkDeviceId(), nkDeviceLabel(), true);
+        if (claim.ok) { nkStartHeartbeat(); return; }
+        if (activeExam) return;
+        nkSkipRelease = true;
+        try { clearSession(); } finally { nkSkipRelease = false; }
+        nkShowBusyMessage(claim.otherLabel);
+        render();
+      }
+
       function saveState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
@@ -1267,6 +1618,7 @@
           showToast(db.settings.maintenanceMessage, 'warning');
           return;
         }
+        if (!(await nkAdmitLogin(entry.role, found))) return;
         session = { role: entry.role, user: found }; saveSession();
         activeView = entry.role === 'developer' ? 'platform' : 'overview';
         addAuditLog(found.name, entry.role, 'تسجيل دخول بالبصمة (Passkey)', 'info');
@@ -1324,6 +1676,9 @@
       }
 
       function clearSession() {
+        const endedAccount = (session && session.role && session.user) ? nkAccountId(session.role, session.user) : '';
+        if (endedAccount && !nkSkipRelease) nkReleaseSession(endedAccount, nkDeviceId());
+        nkStopHeartbeat();
         session = { role: null, user: null };
         viewHistory = [];
         try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
@@ -2146,6 +2501,13 @@
       // MAIN RENDER
       // ============================================================
       function render() {
+        if (nkSessionLostPending && !activeExam && session && session.user) {
+          // The exam that was running when the account was taken over is done:
+          // drop to the login screen now.
+          nkSessionLostPending = false;
+          nkSkipRelease = true;
+          try { clearSession(); } finally { nkSkipRelease = false; }
+        }
         destroyCharts();
         const app = document.getElementById('app');
         if (activeExam) {
@@ -2179,6 +2541,9 @@
         if (session && session.user) {
           saveSession();
           ensureHistoryGuard();
+          nkStartHeartbeat();
+        } else {
+          nkStopHeartbeat();
         }
         if (session && session.role === 'teacher' && activeView === 'results' && !activeExam) {
           setTimeout(() => { sbMergeRemoteSubmissions(false); }, 0);
@@ -2454,7 +2819,7 @@
           btn.addEventListener('click', () => { loginTab = btn.dataset.loginTab; render(); });
         });
 
-        document.getElementById('form-student-login')?.addEventListener('submit', e => {
+        document.getElementById('form-student-login')?.addEventListener('submit', async e => {
           e.preventDefault();
           const u = document.getElementById('st-username').value.trim();
           const p = document.getElementById('st-password').value.trim();
@@ -2470,6 +2835,7 @@
           }
           if (found.active === false) { showToast('هذا الحساب موقوف حالياً من قِبل الإدارة.', 'error'); return; }
           if (db.settings.maintenanceMode) { showToast(db.settings.maintenanceMessage, 'warning'); return; }
+          if (!(await nkAdmitLogin('student', found))) return;
           session = { role: 'student', user: found }; saveSession();
           activeView = 'overview';
           addAuditLog(found.name, 'student', 'تسجيل دخول طالب', 'info');
@@ -2477,7 +2843,7 @@
           render();
         });
 
-        document.getElementById('form-teacher-login')?.addEventListener('submit', e => {
+        document.getElementById('form-teacher-login')?.addEventListener('submit', async e => {
           e.preventDefault();
           const c = document.getElementById('tc-code').value.trim();
           const p = document.getElementById('tc-password').value.trim();
@@ -2489,6 +2855,7 @@
           if (!found) { showToast('كود المعلم أو كلمة المرور غير صحيحة.', 'error'); return; }
           if (found.active === false) { showToast('حساب المعلم موقوف حالياً من قِبل الإدارة.', 'error'); return; }
           if (db.settings.maintenanceMode && found.isOwner !== true) { showToast(db.settings.maintenanceMessage, 'warning'); return; }
+          if (!(await nkAdmitLogin('teacher', found))) return;
           session = { role: 'teacher', user: found }; saveSession();
           activeView = 'overview';
           addAuditLog(found.name, 'teacher', 'تسجيل دخول معلم', 'info');
@@ -2497,7 +2864,7 @@
         });
 
 
-        document.getElementById('form-developer-login')?.addEventListener('submit', e => {
+        document.getElementById('form-developer-login')?.addEventListener('submit', async e => {
           e.preventDefault();
           const c = document.getElementById('dv-code').value.trim();
           const p = document.getElementById('dv-password').value.trim();
@@ -2506,6 +2873,7 @@
           const found = devs.find(d => String(d.code || '').toLowerCase() === c.toLowerCase() && String(d.password) === p);
           if (!found) { showToast('كود المطور أو كلمة المرور غير صحيحة.', 'error'); return; }
           if (found.active === false) { showToast('حساب المطور موقوف.', 'error'); return; }
+          if (!(await nkAdmitLogin('developer', found))) return;
           session = { role: 'developer', user: found }; saveSession();
           activeView = 'platform';
           addAuditLog(found.name || 'المطور', 'developer', 'تسجيل دخول المطور', 'info');
@@ -2911,7 +3279,10 @@
                   <button id="btn-open-menu" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600"><i data-lucide="menu" class="w-5 h-5"></i></button>
                   <h2 class="font-extrabold text-slate-900 text-base sm:text-lg">${navItems.find(n => n.id === activeView)?.label || ''}</h2>
                 </div>
-                <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">${escapeHtml(student.grade)}</span>
+                <div class="flex items-center gap-2">
+                  <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">${escapeHtml(student.grade)}</span>
+                  ${nkDevicesButton()}
+                </div>
               </header>
               <main class="flex-1 p-4 lg:p-8 max-w-6xl w-full mx-auto">
                 ${activeView === 'overview' ? renderStudentOverview() :
@@ -3347,6 +3718,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                   ${themeSwitch('compact')}
+                  ${nkDevicesButton()}
                   <button data-tc-nav="videos" class="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"><i data-lucide="video" class="w-3.5 h-3.5"></i>رفع فيديو</button>
                 </div>
               </header>
@@ -4276,6 +4648,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                   ${themeSwitch('compact')}
+                  ${nkDevicesButton()}
                   <button id="dev-quick-backup" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"><i data-lucide="download" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">نسخة احتياطية</span></button>
                 </div>
               </header>
@@ -6018,6 +6391,8 @@ th { background: #edefe6; }
       restoreSession();
       applyTheme();
       render();
+      nkBindDevicesButton();
+      nkBootSession();
       if (sbIsConfigured()) {
         sbInit(true);
       }
