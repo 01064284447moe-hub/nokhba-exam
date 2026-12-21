@@ -2868,7 +2868,6 @@
           { id: 'leaderboard', label: 'لوحة الشرف', icon: 'trophy' },
           { id: 'report', label: 'تقريري والشهادات', icon: 'file-bar-chart' },
           { id: 'deen', label: 'الركن الإيماني', icon: 'moon' },
-{ id: 'ask', label: 'اسأل المستر', icon: 'message-circle' },
           { id: 'mistakes', label: 'دفتر أخطائي', icon: 'repeat' },
           { id: 'notes', label: 'ملاحظاتي الدراسية', icon: 'check-square' },
           { id: 'profile', label: 'ملفي والأمان (Passkey)', icon: 'shield-check' }
@@ -3293,8 +3292,6 @@
           { id: 'assignments', label: 'الواجبات', icon: 'clipboard-list' },
           { id: 'qbank', label: 'بنك الأسئلة', icon: 'database' },
           { id: 'deen', label: 'الركن الإيماني', icon: 'moon' },
-{ id: 'ask', label: 'اسأل المستر', icon: 'message-circle' },
-          { id: 'parents', label: 'أكواد أولياء الأمور', icon: 'users' },
           { id: 'leaderboard', label: 'لوحة الشرف', icon: 'trophy' },
           { id: 'reports', label: 'تقارير الطلاب والشهادات', icon: 'file-bar-chart' },
           { id: 'calendar', label: 'التقويم', icon: 'calendar-days' },
@@ -3366,7 +3363,6 @@
                   activeView === 'reports' ? renderTeacherReports() :
                   activeView === 'deen' ? renderDeen() :
                   activeView === 'ask' ? renderAsk() :
-                  activeView === 'parents' ? renderParents() :
                   activeView === 'calendar' ? renderCalendarView('teacher') :
                   activeView === 'live' ? renderTeacherLive() :
                   activeView === 'timetable' ? renderTimetableView('teacher') :
@@ -4233,6 +4229,7 @@
           { id: 'platform', label: 'مركز القيادة', icon: 'cpu' },
           { id: 'teachers', label: 'التحكم في المدرسين', icon: 'briefcase' },
           { id: 'students', label: 'التحكم في الطلاب (استيراد جماعي)', icon: 'users' },
+          { id: 'parents', label: 'أكواد أولياء الأمور', icon: 'key-round' },
           { id: 'requests', label: pending ? `طلبات التسجيل (${pending})` : 'طلبات التسجيل', icon: 'user-check' },
           { id: 'content', label: 'الامتحانات والفيديوهات', icon: 'layers' },
           { id: 'logs', label: 'سجل النشاط والمراقبة', icon: 'scroll-text' },
@@ -4283,7 +4280,8 @@
                 </div>
               </header>
               <main class="flex-1 p-4 lg:p-8 max-w-6xl w-full mx-auto">
-                ${activeView === 'platform' ? renderDevOverview() :
+                ${activeView === 'parents' ? renderParents() :
+                  activeView === 'platform' ? renderDevOverview() :
                   activeView === 'teachers' ? renderDevTeachers() :
                   activeView === 'students' ? renderDevStudents() :
                   activeView === 'requests' ? renderRegistrationRequests() :
@@ -5901,12 +5899,9 @@ th { background: #edefe6; }
       const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
       function renderDeen() {
-        const teacher = session.role === 'teacher';
-        const tabs = teacher ? '' : `<div class="flex flex-wrap gap-2">${[['quran', 'القرآن'], ['sabah', 'أذكار الصباح'], ['masaa', 'أذكار المساء'], ['nawm', 'أذكار النوم'], ['files', 'ملفات المستر']].map(t => btn('tab', t[1], t[0], deenTab === t[0])).join('')}</div>`;
-        const files = db.deenFiles.filter(f => teacher || f.grade === 'all' || f.grade === session.user.grade);
-        const list = files.map(f => box(`<b>${E(f.title)}</b><div class="flex gap-2"><a class="text-brand-600 text-sm font-bold" href="${E(f.url)}" target="_blank" rel="noopener" ${f.name ? `download="${E(f.name)}"` : ''}>فتح الملف</a>${teacher ? btn('delfile', 'حذف', f.id, false) : ''}</div>`)).join('') || box('لا توجد ملفات بعد.');
-        if (teacher) return `<div class="space-y-3">${box(`<b>إضافة ملف ديني</b><input id="df-title" class="${inp}" placeholder="العنوان"><select id="df-grade" class="${inp}"><option value="all">كل الصفوف</option>${[...new Set(db.students.map(s => s.grade))].map(g => `<option>${E(g)}</option>`).join('')}</select><input id="df-url" class="${inp}" placeholder="رابط https"><input id="df-file" type="file" accept=".pdf,.doc,.docx,image/*" class="${inp}">${btn('addfile', 'نشر')}`)}${list}</div>`;
-        let body = list;
+        const tabs = `<div class="flex flex-wrap gap-2">${[['quran', 'المصحف'], ['khatma', 'الورد والختمة'], ['sabah', 'أذكار الصباح'], ['masaa', 'أذكار المساء'], ['nawm', 'أذكار النوم']].map(t => btn('tab', t[1], t[0], deenTab === t[0])).join('')}</div>`;
+        let body = '';
+        if (deenTab === 'khatma') body = renderKhatma();
         if (ADHKAR[deenTab]) body = ADHKAR[deenTab].map((d, i) => { const n = Number(lsGet(dkey(i))) || 0; return box(`<p class="text-lg leading-loose">${d[0]}</p>${btn('dhikr', n >= d[1] ? 'تم ✓' : `${n} / ${d[1]}`, i, n < d[1])}`); }).join('');
         if (deenTab === 'quran') {
           const last = lsGet('quran:' + session.user.id);
@@ -5915,12 +5910,22 @@ th { background: #edefe6; }
         }
         return `<div class="space-y-3">${tabs}${body}</div>`;
       }
+      let page = null;
+      const khatma = () => { try { return Object.assign({ next: 1, per: 4, count: 0 }, JSON.parse(lsGet('khatma:' + session.user.id))); } catch (e) { return { next: 1, per: 4, count: 0 }; } };
+      const saveKhatma = k => lsSet('khatma:' + session.user.id, JSON.stringify(k));
+      function renderKhatma() {
+        const k = khatma(), n = k.view || k.next, end = Math.min(604, k.next + k.per - 1);
+        if (page?.number !== n) loadQuran('page/' + n);
+        const text = page?.number === n ? page.ayahs.map(a => `${a.numberInSurah === 1 ? `<b class="block text-center">${a.surah.name}</b>` : ''}${E(a.text)} ﴿${a.numberInSurah}﴾ `).join('') : 'جاري التحميل... (يحتاج إنترنت)';
+        return box(`<div class="flex flex-wrap gap-2 items-center text-sm">صفحات الورد اليومي: ${[2, 4, 10, 20].map(p => btn('per', p, p, k.per === p)).join('')}</div><p>${k.day === todayDate() ? 'تم ورد اليوم ✓ — التالي' : 'ورد اليوم'}: من صفحة ${k.next} إلى ${end}</p><progress class="w-full" max="604" value="${k.next - 1}"></progress><small>ختمات مكتملة: ${k.count}</small>`)
+          + box(`<p class="text-2xl" style="line-height:2.4">${text}</p><div class="flex justify-between items-center">${btn('turn', 'السابقة', -1, false)}<small>صفحة ${n}</small>${btn('turn', 'التالية', 1, false)}</div>${btn('done', 'أتممت الورد')}`);
+      }
       let quranBusy = false;
       async function loadQuran(path, ayah) {
         if (quranBusy) return; quranBusy = true;
         try {
           const r = await (await fetch('https://api.alquran.cloud/v1/' + path + (path === 'surah' ? '' : '/quran-uthmani'))).json();
-          if (path === 'surah') surahList = r.data; else surah = r.data;
+          if (path === 'surah') surahList = r.data; else if (path.startsWith('page/')) page = r.data; else surah = r.data;
           render();
           if (ayah) document.querySelector(`[data-v="${surah.number}:${ayah}"]`)?.scrollIntoView({ block: 'center' });
         } catch (e) { showToast('تعذر تحميل القرآن، تأكد من الإنترنت.', 'warning'); }
@@ -5947,14 +5952,10 @@ th { background: #edefe6; }
         return `<div class="space-y-3">${box(`<b>المتبقي: ${m.length}</b>`)}${m.slice(0, 10).map(([k, q]) => box(`<p class="font-bold">${E(q.text)}</p><div class="flex flex-wrap gap-2">${q.options.map((o, i) => btn('try', E(o), `${k}|${i}`, false)).join('')}</div>`)).join('') || box('ممتاز! لا توجد أخطاء حاليًا.')}</div>`;
       }
 
-      function parentCode(s) {
-        if (!s.parentCode) s.parentCode = String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10, '0');
-        return s.parentCode;
-      }
+      const newParentCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10, '0');
       function renderParents() {
-        const rows = db.students.map(s => box(`<b>${E(s.name)}</b><small>${E(s.grade)}</small><div class="font-en">${parentCode(s)}</div>`)).join('');
-        saveState();
-        return `<div class="space-y-3">${box('سلّم كل ولي أمر الكود الخاص بابنه فقط.')}${rows}</div>`;
+        const rows = db.students.map(s => box(`<b>${E(s.name)}</b><small>${E(s.grade)}</small><div class="font-en">${s.parentKey || 'لا يوجد كود'}</div><div>${btn('gen', s.parentKey ? 'توليد كود جديد' : 'توليد كود', s.id)} ${s.parentKey ? btn('delcode', 'حذف الكود', s.id, false) : ''}</div>`)).join('');
+        return `<div class="space-y-3">${box(btn('genall', 'توليد أكواد لكل من ليس له كود'))}${rows || box('لا يوجد طلاب بعد.')}</div>`;
       }
       function parentReport(s) {
         const res = db.results.filter(r => r.studentId === s.id);
@@ -5975,18 +5976,26 @@ th { background: #edefe6; }
         const x = el.dataset.x, v = el.dataset.v, u = session.user;
         if (x === 'parent') return openModal(`<div class="p-5 space-y-3"><b>دخول ولي الأمر</b><input id="pc" inputmode="numeric" class="${inp}" placeholder="كود ولي الأمر">${btn('plogin', 'عرض التقرير')} ${btn('close', 'إلغاء', '', false)}</div>`, 'max-w-sm');
         if (x === 'close') return closeModal();
-        if (x === 'plogin') { const s = db.students.find(s => s.parentCode && s.parentCode === val('pc')); if (!s) return showToast('الكود غير صحيح', 'warning'); closeModal(); return parentReport(s); }
+        if (x === 'plogin') { const s = db.students.find(s => s.parentKey && s.parentKey === val('pc')); if (!s) return showToast('الكود غير صحيح', 'warning'); closeModal(); return parentReport(s); }
         if (x === 'tab') deenTab = v;
         else if (x === 'retry') return loadQuran('surah');
         else if (x === 'open') return loadQuran('surah/' + val('q-surah'));
         else if (x === 'resume') { const [s, a] = v.split(':'); return loadQuran('surah/' + s, a); }
         else if (x === 'mark') { lsSet('quran:' + u.id, v); return showToast('تم حفظ موضعك', 'success'); }
         else if (x === 'dhikr') lsSet(dkey(v), (Number(lsGet(dkey(v))) || 0) + 1);
-        else if (x === 'addfile') {
-          const title = val('df-title'), f = document.getElementById('df-file').files[0]; let url = val('df-url');
-          if (f) { if (f.size > DOC_MAX_BYTES) return showToast('الملف أكبر من 2MB، استخدم رابطًا.', 'warning'); url = await readFile(f); }
-          if (!title || !/^(https:|data:)/.test(url)) return showToast('اكتب العنوان وأضف ملفًا أو رابط https', 'warning');
-          db.deenFiles.unshift({ id: uid('df'), title, url, name: f?.name || '', grade: val('df-grade') }); saveState();
+        else if (x === 'per') { const k = khatma(); k.per = Number(v); saveKhatma(k); }
+        else if (x === 'turn') { const k = khatma(); k.view = Math.min(604, Math.max(1, (k.view || k.next) + Number(v))); saveKhatma(k); }
+        else if (x === 'done') { const k = khatma(); if (k.next + k.per > 604) { k.count++; k.next = 1; showToast('تقبل الله، تمت الختمة', 'success'); } else k.next += k.per; k.day = todayDate(); k.view = k.next; saveKhatma(k); }
+        else if (x === 'gen' || x === 'genall') {
+          if (session.role !== 'developer') return;
+          db.students.filter(s => x === 'gen' ? s.id === v : !s.parentKey).forEach(s => { s.parentKey = newParentCode(); });
+          saveState();
+        }
+        else if (x === 'delcode') {
+          if (session.role !== 'developer') return;
+          if (el.textContent !== 'تأكيد الحذف') { el.textContent = 'تأكيد الحذف'; return; }
+          const st = db.students.find(s => s.id === v); if (!st) return;
+          delete st.parentKey; saveState();
         }
         else if (x === 'ask') {
           const text = val('qa-text'), f = document.getElementById('qa-img').files[0], lec = val('qa-lec');
@@ -5996,7 +6005,7 @@ th { background: #edefe6; }
           db.qa.unshift({ id: uid('qa'), studentId: u.id, name: u.name, grade: u.grade, lec, text, img, answer: '' }); saveState();
         }
         else if (x === 'answer') { const a = val('an-' + v), q = db.qa.find(q => q.id === v); if (!a || !q) return; q.answer = a; saveState(); }
-        else if (x === 'delqa' || x === 'delfile') { if (el.textContent !== 'تأكيد الحذف') { el.textContent = 'تأكيد الحذف'; return; } const k = x === 'delqa' ? 'qa' : 'deenFiles'; db[k] = db[k].filter(i => i.id !== v); saveState(); }
+        else if (x === 'delqa') { if (el.textContent !== 'تأكيد الحذف') { el.textContent = 'تأكيد الحذف'; return; } db.qa = db.qa.filter(i => i.id !== v); saveState(); }
         else if (x === 'try') {
           const [k, i] = v.split('|'), hit = mistakes().find(m => m[0] === k);
           if (!hit || Number(i) !== hit[1].correctIndex) return showToast('حاول مرة أخرى', 'warning');
