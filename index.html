@@ -17,31 +17,31 @@
     // brand/blue/sky/indigo/cyan share one deep-green ramp so every blue utility
     // in the app becomes the medad green.
     var NK_GREEN = {
-      50: '#edefe6',
-      100: '#dfe6da',
-      200: '#c6d4c9',
-      300: '#a6bcac',
-      400: '#6fa187',
-      500: '#2e8b68',
-      600: '#0f3a2c',
-      700: '#0b2e22',
-      800: '#08211a',
-      900: '#05140f',
-      950: '#030d0a'
+      50: '#f2eaff',
+      100: '#e9dcff',
+      200: '#d8c5fb',
+      300: '#bca0f1',
+      400: '#9a74dc',
+      500: '#7650c8',
+      600: '#5635b0',
+      700: '#4a2d9e',
+      800: '#3b257f',
+      900: '#2d1c62',
+      950: '#231649'
     };
     // slate/gray/zinc/neutral/stone -> warm ink text on cream surfaces.
     var NK_INK = {
-      50: '#fbf5e9',
-      100: '#f5ebd8',
-      200: '#e7e1ce',
-      300: '#d5cdb7',
-      400: '#96a094',
-      500: '#4f6a5e',
-      600: '#3d5449',
-      700: '#2c4038',
-      800: '#1c2e26',
-      900: '#122a22',
-      950: '#0a1813'
+      50: '#f6f2ff',
+      100: '#eee7fa',
+      200: '#e4dbf2',
+      300: '#d7cbe6',
+      400: '#a197b3',
+      500: '#655b78',
+      600: '#514761',
+      700: '#402f59',
+      800: '#31254b',
+      900: '#262043',
+      950: '#1c1534'
     };
     // amber/orange -> medad warm accent (#e08a2e).
     var NK_AMBER = {
@@ -117,7 +117,7 @@
             orange: Object.assign({}, NK_AMBER),
             emerald: Object.assign({}, NK_LEAF),
             rose: Object.assign({}, NK_CLAY),
-            white: '#fffdf8'
+            white: '#ffffff'
           }
         }
       }
@@ -127,15 +127,15 @@
     * { box-sizing: border-box; }
     body {
       font-family: 'IBM Plex Sans Arabic', 'Rubik', system-ui, sans-serif;
-      background-color: #FBF5E9;
-      color: #122A22;
+      background-color: #f6f2ff;
+      color: #262043;
       -webkit-font-smoothing: antialiased;
     }
     h1, h2, h3, h4, h5, h6 {
       font-family: 'Rubik', 'IBM Plex Sans Arabic', system-ui, sans-serif;
     }
     ::selection { background: rgba(224, 138, 46, 0.25); }
-    :focus-visible { outline-color: #E08A2E; }
+    :focus-visible { outline-color: #7650c8; }
     .exam-no-select {
       -webkit-user-select: none;
       -moz-user-select: none;
@@ -291,6 +291,38 @@
     html.dark select option { background-color: #12211a; color: #ece6d8; }
     html.dark option:checked { background-color: #1f6a4c; color: #fbf5e9; }
 </style>
+  <style id="nkm-style">
+:root{--nkm-ink:#262043;--nkm-muted:#615779;--nkm-violet:#5635b0;--nkm-light:#eee7ff;--nkm-border:#e2d7f4;--nkm-panel:#fff;--nkm-ground:#f6f2ff;--nkm-ease:cubic-bezier(.22,.72,.22,1)}
+html.dark{--nkm-ink:#f6f0ff;--nkm-muted:#c8b9de;--nkm-light:#372858;--nkm-border:#45365e;--nkm-panel:#231b34;--nkm-ground:#171020}
+html.dark body{background:#171020;color:#f0e7fa}html.dark .bg-white{background:#231b34}html.dark .bg-slate-50{background:#171020}html.dark .bg-slate-50\/60{background:#17102099}html.dark .bg-slate-100{background:#23192f}html.dark .bg-slate-200\/70{background:#2c2144b3}html.dark .bg-slate-700{background:#594779}html.dark .bg-slate-800{background:#21182f}html.dark .bg-slate-800\/70{background:#21182fb3}html.dark .bg-slate-900{background:#170f25}html.dark .bg-slate-900\/50{background:#170f2580}html.dark .bg-slate-900\/60{background:#170f2599}html.dark .bg-slate-950{background:#100a1d}html.dark *{border-color:#45365e}html.dark .border-slate-100,html.dark .border-slate-200,html.dark .border-slate-300,html.dark .border-slate-700,html.dark .border-slate-800,html.dark .border-white{border-color:#45365e}
+html.dark .text-slate-200,html.dark .text-slate-300{color:#e2d4f3}html.dark .text-slate-400,html.dark .text-slate-500{color:#b7a6d0}html.dark .text-slate-600,html.dark .text-slate-700{color:#d4c5e8}html.dark .text-slate-800,html.dark .text-slate-900,html.dark .text-slate-950{color:#f5edff}
+html.dark .bg-brand-50,html.dark .bg-blue-50,html.dark .bg-indigo-50{background:#342452}html.dark .bg-brand-50\/40,html.dark .bg-brand-50\/50,html.dark .bg-brand-50\/70{background:#3c2c5c}html.dark .bg-brand-500,html.dark .bg-brand-600,html.dark .bg-blue-500{background:#7148c5}html.dark .bg-brand-700{background:#57359e}html.dark .border-brand-200,html.dark .border-brand-300,html.dark .border-brand-400,html.dark .border-brand-500,html.dark .border-brand-600,html.dark .border-blue-200{border-color:#8d69ce}html.dark .text-brand-600,html.dark .text-brand-700,html.dark .text-brand-900,html.dark .text-indigo-700{color:#decbff}html.dark .text-blue-100,html.dark .text-blue-100\/90,html.dark .text-blue-200,html.dark .text-blue-200\/80{color:#eedfff}
+.nkm-tabs,[data-nkm-map]{position:relative}.nkm-spot{position:absolute;z-index:3;pointer-events:none;left:0;top:0;display:block;box-shadow:inset 0 0 0 2px #ac8de2;border-radius:10px}.nkm-spot-map{height:3px!important;background:#9b7adb;box-shadow:none;border-radius:3px}.nkm-spot-side{background:#aa87ef;box-shadow:none;border-radius:5px}.nkm-spot-login,.nkm-spot-student{height:3px!important;background:#9873d9;box-shadow:none;border-radius:3px}.nkm-tabs button,.nkm-bottom button{position:relative}.nkm-bottom{display:none}.nkm-tab{border:0;min-height:46px;padding:4px 2px;background:transparent;color:var(--nkm-muted);display:grid;place-content:center;justify-items:center;gap:2px;font-size:11px;font-weight:700;border-radius:9px}.nkm-tab[aria-current]{color:var(--nkm-violet);background:var(--nkm-light)}html.dark .nkm-tab[aria-current]{color:#e3d0ff}
+.nkm-hero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:179px;padding:20px 17px;border-radius:22px;overflow:hidden;background:linear-gradient(112deg,#34237e 10%,#4b31a0 68%,#5234a9);color:#fff}.nkm-hero::before{content:'';position:absolute;z-index:-1;inset:-90px 52% -105px -55px;border:1px solid #e7d7ff35;border-radius:50%;box-shadow:0 0 0 14px #ddd0ff11,0 0 0 28px #ddd0ff0b;transform:rotate(-25deg)}.nkm-hero-copy{position:relative;z-index:1;max-width:68%}.nkm-hero h3{font-size:clamp(27px,8vw,39px);line-height:1.2;font-weight:800;margin:9px 0 8px;color:#fff}.nkm-hero p{font-size:13px;font-weight:600;color:#f1e7ff}.nkm-badge{display:inline-block;padding:3px 8px;border:1px solid #ceafff26;background:#c39dff34;border-radius:99px;color:#fbf5ff;font-size:11px;font-weight:700}.nkm-art{position:absolute;z-index:0;inset-inline-end:9px;top:50%;width:clamp(90px,32%,156px);height:auto;transform:translateY(-50%);pointer-events:none;overflow:visible}.nkm-login-hero>.nkm-art{top:auto;bottom:20px;transform:none;opacity:.65;inset-inline-end:18px;width:clamp(66px,19%,134px);z-index:0}.nkm-hero-run .nkm-trail{stroke-dasharray:1;animation:nkm-trace .78s .04s var(--nkm-ease) both}.nkm-hero-run .nkm-dot,.nkm-hero-run .nkm-spark,.nkm-hero-run .nkm-flag-art{transform-box:fill-box;transform-origin:center;animation:nkm-art-pop .4s .39s var(--nkm-ease) both}.nkm-hero-run .nkm-spark,.nkm-hero-run .nkm-flag-art{animation-delay:.57s}.nkm-login-hero{background:linear-gradient(118deg,#2d1f69 8%,#3b267f 59%,#4d31a2)!important}.nkm-login-hero>div:not(:first-child){z-index:1}
+.nkm-section-label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}.nkm-section-label h3{font-size:16px;font-weight:800;color:var(--nkm-ink)}.nkm-section-label span{font-size:11px;color:var(--nkm-muted)}.nkm-path{position:relative;display:grid;gap:7px}.nkm-path::before{content:'';position:absolute;inset-block:25px;inset-inline-start:28px;width:2px;background:#cdb9ef}.nkm-step{position:relative;text-align:start;display:flex;align-items:center;gap:11px;min-height:54px;width:100%;padding:8px 10px;border:1px solid var(--nkm-border);background:var(--nkm-panel);color:var(--nkm-ink);border-radius:14px}.nkm-step strong,.nkm-step small{display:block}.nkm-step strong{font-size:13px;font-weight:800}.nkm-step small{font-size:11px;color:var(--nkm-muted)}.nkm-step-active{background:var(--nkm-light);border-color:#c6b1eb}.nkm-node{display:grid;place-content:center;width:36px;height:36px;flex:none;border-radius:10px;background:var(--nkm-light);color:var(--nkm-violet)}.nkm-step-active .nkm-node{background:var(--nkm-violet);color:#fff}.nkm-step-arrow{margin-inline-start:auto;color:var(--nkm-violet)}html.dark .nkm-step-arrow,html.dark .nkm-node{color:#e1ccff}.nkm-exam-progress{width:100%;background:#ae89fa;transform:scaleX(var(--nkm-progress));transform-origin:right center}.nkm-exam-map>div{background:var(--nkm-light);border-color:var(--nkm-border)}.nkm-exam-map [data-nkm-map]{padding-bottom:6px}.nkm-exam-map [data-jump-q].ring-2{box-shadow:none;background:#5635b0;color:white;border-color:#5635b0}.nkm-exam-map [data-jump-q]:focus-visible{box-shadow:inset 0 0 0 2px #f3de80;outline:2px solid #5833a6;outline-offset:2px}.nkm-outcome-banner{position:relative;isolation:isolate;overflow:hidden}.nkm-particle{position:absolute;z-index:-1;top:35%;left:50%;width:7px;height:7px;pointer-events:none;opacity:0}
+@media(max-width:1023px){.nkm-student main{padding-bottom:calc(68px + env(safe-area-inset-bottom));}.nkm-bottom{display:grid;position:fixed;z-index:35;inset:auto 0 0;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:5px 9px calc(5px + env(safe-area-inset-bottom));border-top:1px solid var(--nkm-border);background:var(--nkm-panel)}.nkm-exam-map{order:-1}}
+@media(min-width:800px){.nkm-hero{min-height:186px;padding:20px 25px}.nkm-hero .nkm-art{inset-inline-end:7%;width:145px}.nkm-path{grid-template-columns:repeat(3,minmax(0,1fr))}.nkm-path::before{inset-block-start:50%;inset-block-end:auto;inset-inline:6%;width:auto;height:2px}.nkm-step{min-height:64px}}
+@media(max-width:355px){.nkm-hero{min-height:168px}.nkm-hero-copy{max-width:69%}.nkm-login-hero>.nkm-art{bottom:12px;max-width:62px}.nkm-exam main{padding-inline:12px}}
+@keyframes nkm-trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes nkm-art-pop{from{opacity:0;transform:scale(.55)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.nkm-hero-run .nkm-trail,.nkm-hero-run .nkm-dot,.nkm-hero-run .nkm-spark,.nkm-hero-run .nkm-flag-art{animation:none!important}#app *,#app *::before,#app *::after,#modal-root *,#toast-container *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.nkm-particle{display:none}}
+[data-nkm-tabs="side"]{position:relative}.nkm-spot-side{height:20px!important;width:3px!important}
+
+.nkm-login-hero>.nkm-art{top:17px;bottom:auto;opacity:.62;max-width:100px}@media(max-width:355px){.nkm-login-hero>.nkm-art{top:13px;bottom:auto;max-width:64px}}
+@media(max-width:700px){.nkm-exam header>div:first-child{flex-wrap:nowrap;gap:7px}.nkm-exam header>div:first-child>div:first-child{min-width:0;gap:6px}.nkm-exam header>div:first-child>div:first-child>div:first-child{width:28px;height:28px}.nkm-exam header>div:first-child>div:last-child{gap:5px;flex:none}.nkm-exam header h1{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.27}.nkm-exam #exam-timer-box,.nkm-exam #btn-exam-submit-modal{padding:7px 8px;gap:4px;min-height:40px}.nkm-exam #exam-timer-box svg,.nkm-exam #btn-exam-submit-modal svg{width:14px;height:14px}.nkm-exam main{gap:10px;padding-block:10px}.nkm-exam-map>div{padding:10px}.nkm-exam-map h3{font-size:13px}.nkm-exam-map>div>div:first-child{margin-bottom:5px}.nkm-exam [data-nkm-question]>div{padding:12px}.nkm-exam [data-nkm-question] h2{margin-block:11px;font-size:17px;line-height:1.48}.nkm-exam [data-nkm-question] [data-select-opt]{padding:7px 8px;min-height:46px;gap:8px}.nkm-exam [data-nkm-question] [data-select-opt]+[data-select-opt]{margin-top:6px}.nkm-exam [data-nkm-question] [data-select-opt]>span:first-child{width:27px;height:27px}.nkm-exam [data-nkm-question]>div>div:first-child>div:first-child{padding-bottom:8px}.nkm-exam [data-nkm-question]>div>div:last-child{padding-top:10px;margin-top:10px}.nkm-exam [data-nkm-question]>div>div:last-child button{min-height:44px}}
+.nkm-exam [data-nkm-map] button[aria-current]{position:relative}.nkm-exam [data-nkm-map] button[data-nkm-flagged=true][aria-current]::after{content:'';position:absolute;inset-inline-end:6px;top:6px;width:6px;height:6px;border-radius:50%;background:#ffdc91}
+
+@media(max-width:1023px){[data-nkm-screen="login"]{padding-bottom:72px}}
+
+/* Weak-WebView guard: the off-canvas drawer owns a scroll container, so it must be a
+   single, opaque, pre-promoted layer while it slides. Two competing transform
+   animations plus an opacity fade on the same element are what makes old Android
+   WebViews (Telegram in-app) raster that band as garbage. */
+@media(max-width:1023px){
+  [data-nkm-menu]>aside{will-change:transform;backface-visibility:hidden}
+  [data-nkm-menu]>aside>nav{background-color:inherit}
+}
+
+  </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -335,16 +367,7 @@
                       "forceStrictAntiCheat": true,
                       "defaultPassPercent": 50
               },
-              "developers": [
-                      {
-                              "id": "dev1",
-                              "code": "DEV-9001",
-                              "password": "12345678",
-                              "name": "المطور الرئيسي",
-                              "email": "admin@nokhba.edu",
-                              "active": true
-                      }
-              ],
+              "developers": [],
               "teachers": [],
               "students": [],
               "exams": [],
@@ -1113,6 +1136,67 @@
         }
       }
 
+
+      // Student side: pull this student's own rows from the append-only table.
+      // A result saved on another device then shows in "نتائجي" here, and the
+      // exam can no longer be retaken just because this browser never saw it.
+      let sbOwnFetching = false;
+      let sbOwnLastAttempt = 0;
+
+      async function sbMergeOwnSubmissions(force) {
+        if (sbOwnFetching) return false;
+        if (!session || session.role !== 'student' || !session.user) return false;
+        const attemptAt = Date.now();
+        if (!force && attemptAt - sbOwnLastAttempt < 20000) return false;
+        const client = sbSubmissionsClient();
+        if (!client) return false;
+        sbOwnFetching = true;
+        sbOwnLastAttempt = attemptAt;
+        try {
+          const studentId = String(session.user.id);
+          const { data, error } = await client
+            .from(SUPABASE_SUBMISSIONS_TABLE)
+            .select('id,exam_id,exam_title,student_id,student_name,score,total,status,answers,submitted_at')
+            .eq('student_id', studentId)
+            .order('submitted_at', { ascending: false })
+            .limit(500);
+          if (error) throw error;
+          const rows = data || [];
+          const known = new Set((db.results || []).map(r => String(r.id)));
+          const reopened = new Set(db.reopenedResultIds || []);
+          let added = 0;
+          rows.forEach(row => {
+            if (!row || !row.id) return;
+            const id = String(row.id);
+            if (known.has(id) || reopened.has(id)) return;
+            known.add(id);
+            db.results.unshift(sbResultFromSubmissionRow(row));
+            added++;
+          });
+          if (!added) return false;
+          // Local persistence only: never overwrite the shared blob from here.
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+          console.log('[exam_submissions] restored ' + added + ' own submission(s)');
+          if (!activeExam && session.role === 'student' && activeView === 'results') render();
+          return true;
+        } catch (err) {
+          console.warn('[exam_submissions] own fetch failed:', err && err.message ? err.message : err);
+          return false;
+        } finally {
+          sbOwnFetching = false;
+        }
+      }
+
+      // True when this student already has a row for this exam - locally or in
+      // the append-only table (checked on the server before an exam is opened).
+      async function sbStudentHasSubmitted(examId) {
+        if (!session || session.role !== 'student' || !session.user) return false;
+        const examIdStr = String(examId);
+        const mine = r => String(r.examId) === examIdStr && String(r.studentId) === String(session.user.id);
+        if ((db.results || []).some(mine)) return true;
+        await sbMergeOwnSubmissions(true);
+        return (db.results || []).some(mine);
+      }
 
       // ============================================================
       // SINGLE-DEVICE SESSIONS (one account open on one device at a time)
@@ -2548,6 +2632,9 @@
         if (session && session.role === 'teacher' && activeView === 'results' && !activeExam) {
           setTimeout(() => { sbMergeRemoteSubmissions(false); }, 0);
         }
+        if (session && session.role === 'student' && !activeExam && (activeView === 'results' || activeView === 'exams')) {
+          setTimeout(() => { sbMergeOwnSubmissions(false); }, 0);
+        }
         try { bindFeatureEvents(); } catch (e) { console.warn('feature bind error', e); }
         if (window.lucide) lucide.createIcons();
       }
@@ -2577,9 +2664,9 @@
         if (loginTab === 'register' && !showRegTab) loginTab = 'student';
 
         return `
-          <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
+          <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50" data-nkm-screen="login" data-nkm-route="${loginTab}">
             <!-- Hero Side -->
-            <div class="lg:w-1/2 bg-gradient-to-br from-brand-900 via-slate-900 to-slate-950 text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
+            <div data-nkm-hero="login" class="lg:w-1/2 nkm-login-hero bg-gradient-to-br from-brand-900 via-slate-900 to-slate-950 text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
               <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl"></div>
               <div class="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-indigo-400/20 blur-3xl"></div>
 
@@ -2627,6 +2714,7 @@
                 <i data-lucide="lock" class="w-4 h-4 shrink-0"></i>
                 <span>الدخول متاح فقط للحسابات المعتمدة والمفعّلة من قِبل إدارة المنصة.</span>
               </div>
+<svg class="nkm-art" viewBox="0 0 130 126" fill="none" aria-hidden="true" focusable="false"><path class="nkm-rail" d="M8 105c18 2 27-9 27-21S20 69 20 55c0-12 9-21 24-19 16 2 17 18 30 20 13 1 19-7 25-15" stroke="#9c7de8" stroke-opacity=".5" stroke-width="9" stroke-linecap="round"/><path class="nkm-trail" d="M8 105c18 2 27-9 27-21S20 69 20 55c0-12 9-21 24-19 16 2 17 18 30 20 13 1 19-7 25-15" pathLength="1" stroke="#e0d1ff" stroke-width="8" stroke-linecap="round"/><circle class="nkm-dot" cx="34" cy="86" r="8" fill="#ffe39d" stroke="#362478" stroke-width="2"/><circle class="nkm-dot" cx="72" cy="56" r="8" fill="#fff" stroke="#362478" stroke-width="2"/><path class="nkm-flag-art" d="M99 50V16m0 4c11-7 12 5 25 0v16c-13 5-14-7-25 0" fill="#ffbeab" stroke="#ffbeab" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path class="nkm-spark" d="M44 13v12m-6-6h12m55 60v12m-6-6h12" stroke="#ffecb5" stroke-width="2" stroke-linecap="round"/></svg>
             </div>
 
             <!-- Auth Form Side -->
@@ -2648,7 +2736,7 @@
                 ` : ''}
 
                 <!-- Role Switcher Tabs -->
-                <div class="grid ${showRegTab ? 'grid-cols-4' : 'grid-cols-3'} p-1.5 bg-slate-200/70 rounded-2xl gap-1">
+                <div data-nkm-tabs="login" class="nkm-tabs grid ${showRegTab ? 'grid-cols-4' : 'grid-cols-3'} p-1.5 bg-slate-200/70 rounded-2xl gap-1">
                   <button data-login-tab="student" class="py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition ${loginTab === 'student' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">طالب</button>
                   <button data-login-tab="teacher" class="py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition ${loginTab === 'teacher' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">مدرس</button>
                   <button data-login-tab="developer" class="py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition ${loginTab === 'developer' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">المطور</button>
@@ -2662,7 +2750,7 @@
                 ` : ''}
 
                 <!-- Card -->
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
+                <div data-nkm-panel="login" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-4">
                   ${loginTab === 'student' ? `
                     <form id="form-student-login" class="space-y-4">
                       <div>
@@ -2837,6 +2925,7 @@
           if (db.settings.maintenanceMode) { showToast(db.settings.maintenanceMessage, 'warning'); return; }
           if (!(await nkAdmitLogin('student', found))) return;
           session = { role: 'student', user: found }; saveSession();
+          sbMergeOwnSubmissions(true).catch(() => {});
           activeView = 'overview';
           addAuditLog(found.name, 'student', 'تسجيل دخول طالب', 'info');
           showToast(`أهلاً بك يا ${found.name}`, 'success');
@@ -2929,12 +3018,12 @@
         const { exam, questions, currentIndex, answers, flagged, remainingSec } = activeExam;
         const q = questions[currentIndex];
         const answeredCount = Object.keys(answers).length;
-        const pct = Math.round(((currentIndex + 1) / questions.length) * 100);
+        const pct = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0;
         const student = session.user;
         const wmText = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="260" height="140"><text x="20" y="75" transform="rotate(-22 130 70)" fill="#122A22" font-family="IBM Plex Sans Arabic,sans-serif" font-size="14" font-weight="700">${student.name} | ${student.username}</text></svg>`);
 
         return `
-          <div class="min-h-screen bg-slate-100 exam-no-select flex flex-col relative">
+          <div class="min-h-screen bg-slate-100 exam-no-select flex flex-col relative nkm-exam" data-nkm-screen="exam" data-nkm-index="${currentIndex}">
             <div class="watermark-layer" style="background-image:url('data:image/svg+xml;utf8,${wmText}')"></div>
 
             <header class="sticky top-0 z-50 bg-slate-900 text-white border-b border-slate-800 px-4 py-3 shadow-md">
@@ -2961,8 +3050,8 @@
                   </button>
                 </div>
               </div>
-              <div class="max-w-6xl mx-auto mt-2.5 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div class="h-full bg-brand-500 transition-all duration-300" style="width:${pct}%"></div>
+              <div class="max-w-6xl mx-auto mt-2.5 h-1.5 bg-slate-700 rounded-full overflow-hidden" role="progressbar" aria-label="الأسئلة المجاب عنها" aria-valuenow="${answeredCount}" aria-valuemin="0" aria-valuemax="${questions.length || 1}">
+                <div class="h-full nkm-exam-progress" data-nkm-progress="${pct}" style="--nkm-progress:${pct / 100}"></div>
               </div>
             </header>
 
@@ -2972,7 +3061,7 @@
             </div>
 
             <main class="max-w-6xl w-full mx-auto flex-1 p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-4 gap-5 relative z-30">
-              <div class="lg:col-span-3 flex flex-col gap-4">
+              <div class="lg:col-span-3 flex flex-col gap-4" data-nkm-question>
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7 flex-1 flex flex-col justify-between">
                   <div>
                     <div class="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
@@ -2990,7 +3079,7 @@
                         const selected = answers[q.id] === idx;
                         const letters = ['أ', 'ب', 'ج', 'د', 'هـ'];
                         return `
-                          <button data-select-opt="${idx}" class="w-full text-right p-4 rounded-xl border-2 transition flex items-center gap-3.5 ${selected ? 'border-brand-600 bg-brand-50/70 text-brand-900 shadow-sm' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800'}">
+                          <button data-select-opt="${idx}" aria-pressed="${selected}" class="w-full text-right p-4 rounded-xl border-2 transition flex items-center gap-3.5 ${selected ? 'border-brand-600 bg-brand-50/70 text-brand-900 shadow-sm' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800'}">
                             <span class="w-8 h-8 rounded-lg flex items-center justify-center text-sm font-bold shrink-0 ${selected ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'}">${letters[idx] || (idx + 1)}</span>
                             <span class="text-sm sm:text-base font-medium leading-snug">${escapeHtml(opt)}</span>
                           </button>
@@ -3010,19 +3099,19 @@
                   </div>
                 </div>
               </div>
-              <aside class="space-y-4">
+              <aside class="space-y-4 nkm-exam-map">
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
                   <div class="flex items-center justify-between mb-3">
                     <h3 class="font-bold text-sm text-slate-800">خريطة الأسئلة</h3>
                     <span class="text-xs font-semibold text-slate-500">${answeredCount}/${questions.length}</span>
                   </div>
-                  <div class="grid grid-cols-5 gap-2">
+                  <div class="grid grid-cols-5 gap-2" data-nkm-map>
                     ${questions.map((item, i) => {
                       let cls = 'bg-slate-100 text-slate-600 border-slate-200';
                       if (answers[item.id] !== undefined) cls = 'bg-emerald-100 text-emerald-800 border-emerald-300';
                       if (flagged[item.id]) cls = 'bg-amber-100 text-amber-800 border-amber-400';
                       if (i === currentIndex) cls += ' ring-2 ring-brand-600 ring-offset-1 font-extrabold';
-                      return `<button data-jump-q="${i}" class="h-10 rounded-xl border text-sm font-bold transition ${cls}">${i + 1}</button>`;
+                      return `<button data-jump-q="${i}" data-nkm-flagged="${!!flagged[item.id]}" ${i === currentIndex ? 'aria-current="step"' : ''} class="h-10 rounded-xl border text-sm font-bold transition ${cls}">${i + 1}</button>`;
                     }).join('')}
                   </div>
                 </div>
@@ -3074,9 +3163,9 @@
         const isViolation = mode === 'violation';
         const isPassed = result.status === 'passed';
         return `
-          <div class="min-h-screen bg-slate-100 flex items-center justify-center p-4">
+          <div class="min-h-screen bg-slate-100 flex items-center justify-center p-4" data-nkm-screen="outcome" data-nkm-outcome="${mode}">
             <div class="max-w-lg w-full bg-white rounded-3xl shadow-xl border ${isViolation ? 'border-rose-200' : 'border-slate-200'} overflow-hidden animate-slide-up">
-              <div class="p-8 text-center ${isViolation ? 'bg-rose-600 text-white' : isPassed ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'}">
+              <div data-nkm-outcome-banner class="nkm-outcome-banner p-8 text-center ${isViolation ? 'bg-rose-600 text-white' : isPassed ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'}">
                 <div class="w-16 h-16 rounded-2xl bg-white/20 mx-auto flex items-center justify-center mb-4">
                   <i data-lucide="${isViolation ? 'shield-off' : isPassed ? 'trophy' : 'file-check'}" class="w-9 h-9"></i>
                 </div>
@@ -3242,7 +3331,7 @@
         ];
 
         return `
-          <div class="min-h-screen flex bg-slate-50">
+          <div class="min-h-screen flex bg-slate-50 nkm-student" data-nkm-screen="student" data-nkm-route="${activeView}" data-nkm-menu="${mobileMenuOpen}">
             ${mobileMenuOpen ? `<div id="mobile-overlay" class="fixed inset-0 bg-slate-900/50 z-40 lg:hidden"></div>` : ''}
             <aside class="fixed lg:static inset-y-0 right-0 z-50 w-64 bg-white border-l border-slate-200 flex flex-col transform transition-transform duration-200 ${mobileMenuOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}">
               <div class="p-5 border-b border-slate-100 flex items-center justify-between">
@@ -3252,7 +3341,7 @@
                 </div>
                 <button id="btn-close-menu" class="lg:hidden p-1.5 rounded-lg text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
               </div>
-              <nav class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroll">
+              <nav data-nkm-tabs="side" class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroll">
                 ${navItems.map(item => `
                   <button data-nav="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition ${activeView === item.id ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-50'}">
                     <i data-lucide="${item.icon}" class="w-4 h-4"></i>${item.label}
@@ -3303,6 +3392,10 @@
                   activeView === 'mistakes' ? renderMistakes() :
                   renderStudentProfile()}
               </main>
+              <nav class="nkm-bottom nkm-tabs" data-nkm-tabs="student" aria-label="روابط الطالب الرئيسية">
+                ${[{ id:'overview', label:'الرئيسية', icon:'home' },{ id:'exams', label:'الامتحانات', icon:'clipboard-check' },{ id:'results', label:'نتائجي', icon:'award' }].map(item => `<button type="button" data-nav="${item.id}" class="nkm-tab" ${activeView === item.id ? 'aria-current="page"' : ''}><i data-lucide="${item.icon}" class="w-4 h-4"></i>${item.label}</button>`).join('')}
+                <button type="button" class="nkm-tab" data-nkm-more aria-label="المزيد، افتح قائمة الطالب" aria-expanded="${mobileMenuOpen}" ${!['overview','exams','results'].includes(activeView) ? 'aria-current="true"' : ''}><i data-lucide="ellipsis" class="w-4 h-4"></i>المزيد</button>
+              </nav>
             </div>
           </div>
         `;
@@ -3315,15 +3408,21 @@
         const availableExams = db.exams.filter(e => e.published && !myResults.some(r => r.examId === e.id));
         return `
           <div class="space-y-6">
-            ${renderPasskeyBanner('data-nav', 'profile')}
-
-            <div class="bg-gradient-to-l from-brand-700 to-slate-900 rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 class="text-xl font-extrabold">أهلاً بك، ${escapeHtml(student.name)}</h3>
-                <p class="text-blue-100 text-sm mt-1">المرحلة: ${escapeHtml(student.grade)} • لديك <strong>${availableExams.length}</strong> امتحانات متاحة و <strong>${db.videos.length}</strong> فيديوهات شرح.</p>
-              </div>
-              <button data-nav="exams" class="px-5 py-2.5 rounded-xl bg-white text-brand-900 font-bold text-sm hover:bg-blue-50 shrink-0">دخول الامتحانات</button>
+            <div class="nkm-hero" data-nkm-hero="student">
+              <div class="nkm-hero-copy"><span class="nkm-badge">${escapeHtml(student.grade || 'بوابة الطالب')}</span>
+                <h3>طريقك<br>خطوة بخطوة</h3><p>راجع، حل، وشوف نتيجتك.</p>
+              </div><svg class="nkm-art" viewBox="0 0 130 126" fill="none" aria-hidden="true" focusable="false"><path class="nkm-rail" d="M8 105c18 2 27-9 27-21S20 69 20 55c0-12 9-21 24-19 16 2 17 18 30 20 13 1 19-7 25-15" stroke="#9c7de8" stroke-opacity=".5" stroke-width="9" stroke-linecap="round"/><path class="nkm-trail" d="M8 105c18 2 27-9 27-21S20 69 20 55c0-12 9-21 24-19 16 2 17 18 30 20 13 1 19-7 25-15" pathLength="1" stroke="#e0d1ff" stroke-width="8" stroke-linecap="round"/><circle class="nkm-dot" cx="34" cy="86" r="8" fill="#ffe39d" stroke="#362478" stroke-width="2"/><circle class="nkm-dot" cx="72" cy="56" r="8" fill="#fff" stroke="#362478" stroke-width="2"/><path class="nkm-flag-art" d="M99 50V16m0 4c11-7 12 5 25 0v16c-13 5-14-7-25 0" fill="#ffbeab" stroke="#ffbeab" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path class="nkm-spark" d="M44 13v12m-6-6h12m55 60v12m-6-6h12" stroke="#ffecb5" stroke-width="2" stroke-linecap="round"/></svg>
             </div>
+            <section aria-labelledby="nkm-path-title" class="nkm-path-section">
+              <div class="nkm-section-label"><h3 id="nkm-path-title">رحلة المذاكرة</h3><span>اختار خطوتك</span></div>
+              <div class="nkm-path">
+                <button type="button" data-nav="videos" class="nkm-step" data-nkm-card><span class="nkm-node"><i data-lucide="play-circle" class="w-5 h-5"></i></span><span><strong>راجع الدرس</strong><small>فيديوهات الشرح</small></span><i data-lucide="chevron-left" class="w-4 h-4 nkm-step-arrow"></i></button>
+                <button type="button" data-nav="exams" class="nkm-step nkm-step-active" data-nkm-card><span class="nkm-node"><i data-lucide="clipboard-check" class="w-5 h-5"></i></span><span><strong>الامتحانات</strong><small>الامتحانات المتاحة: ${availableExams.length}</small></span><i data-lucide="arrow-left" class="w-4 h-4 nkm-step-arrow"></i></button>
+                <button type="button" data-nav="results" class="nkm-step" data-nkm-card><span class="nkm-node"><i data-lucide="award" class="w-5 h-5"></i></span><span><strong>شوف نتيجتك</strong><small>نتائجي</small></span><i data-lucide="chevron-left" class="w-4 h-4 nkm-step-arrow"></i></button>
+              </div>
+            </section>
+            ${renderPasskeyBanner('data-nav', 'profile')}
+            <section aria-label="ملخص الطالب"><div class="nkm-section-label"><h3>ملخص الطالب</h3><span>${escapeHtml(student.name)}</span></div>
 
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs text-slate-500">امتحانات مكتملة</div><div class="text-2xl font-extrabold mt-1 font-en">${myResults.length}</div></div>
@@ -3332,6 +3431,7 @@
               <div class="bg-white rounded-2xl border border-slate-200 p-4"><div class="text-xs text-slate-500">المحاضرات والملفات</div><div class="text-2xl font-extrabold mt-1 font-en">${db.lectures.length}</div></div>
             </div>
 
+            </section>
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
                 <h4 class="font-bold text-slate-900">الامتحانات المتاحة</h4>
@@ -3556,9 +3656,16 @@
         bindThemeControls();
 
         document.querySelectorAll('[data-open-exam-brief]').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const exam = db.exams.find(e => e.id === btn.dataset.openExamBrief);
             if (!exam) return;
+            try {
+              if (await sbStudentHasSubmitted(exam.id)) {
+                showToast('لقد قمت بأداء هذا الامتحان بالفعل. تواصل مع المدرس لإعادة الفتح.', 'warning');
+                render();
+                return;
+              }
+            } catch (e) {}
             openModal(`
               <div class="p-6 space-y-4">
                 <h3 class="text-lg font-extrabold text-slate-900">${escapeHtml(exam.title)}</h3>
@@ -3655,6 +3762,7 @@
         const pending = pendingRequests().length;
         const base = [
           { id: 'overview', label: 'الإحصائيات', icon: 'layout-dashboard' },
+          { id: 'requests', label: pending ? `طلبات التسجيل (${pending})` : 'طلبات التسجيل', icon: 'user-check' },
           { id: 'results', label: 'النتائج أول بأول', icon: 'activity' },
           { id: 'exams', label: 'رفع وإدارة الامتحانات', icon: 'file-plus-2' },
           { id: 'videos', label: 'فيديوهات الشرح', icon: 'video' },
@@ -3684,7 +3792,7 @@
         if (!navItems.some(n => n.id === activeView)) activeView = 'overview';
 
         return `
-          <div class="min-h-screen flex bg-slate-50">
+          <div class="min-h-screen flex bg-slate-50" data-nkm-screen="teacher" data-nkm-route="${activeView}" data-nkm-menu="${mobileMenuOpen}">
             ${mobileMenuOpen ? `<div id="tc-mobile-overlay" class="fixed inset-0 bg-slate-900/50 z-40 lg:hidden"></div>` : ''}
             <aside class="fixed lg:static inset-y-0 right-0 z-50 ${owner ? 'w-72' : 'w-64'} bg-slate-900 text-slate-200 flex flex-col transform transition-transform duration-200 ${mobileMenuOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}">
               <div class="p-5 border-b border-slate-800 flex items-center justify-between">
@@ -3694,7 +3802,7 @@
                 </div>
                 <button id="tc-close-menu" class="lg:hidden p-1.5 rounded-lg text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
               </div>
-              <nav class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroll">
+              <nav data-nkm-tabs="side" class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroll">
                 ${navItems.map(item => `
                   ${item.section ? `<div class="px-3.5 pt-3 pb-1 text-[10px] font-bold text-slate-500">${escapeHtml(item.section)}</div>` : ''}
                   <button data-tc-nav="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition ${activeView === item.id ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-slate-800'}">
@@ -3724,6 +3832,7 @@
               </header>
               <main class="flex-1 p-4 lg:p-8 max-w-6xl w-full mx-auto">
                 ${activeView === 'overview' ? renderTeacherOverview() :
+                  activeView === 'requests' ? renderRegistrationRequests() :
                   activeView === 'results' ? renderTeacherResults() :
                   activeView === 'exams' ? renderTeacherExams() :
                   activeView === 'videos' ? renderVideosManagerView() :
@@ -4615,7 +4724,7 @@
         const navItems = developerNavItems();
         if (!navItems.some(n => n.id === activeView)) activeView = 'platform';
         return `
-          <div class="min-h-screen flex bg-slate-50">
+          <div class="min-h-screen flex bg-slate-50" data-nkm-screen="developer" data-nkm-route="${activeView}" data-nkm-menu="${mobileMenuOpen}">
             ${mobileMenuOpen ? `<div id="dev-mobile-overlay" class="fixed inset-0 bg-slate-900/50 z-40 lg:hidden"></div>` : ''}
             <aside class="fixed lg:static inset-y-0 right-0 z-50 w-72 bg-slate-950 text-slate-200 flex flex-col transform transition-transform duration-200 ${mobileMenuOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}">
               <div class="p-5 border-b border-slate-800 flex items-center justify-between">
@@ -4625,7 +4734,7 @@
                 </div>
                 <button id="dev-close-menu" class="lg:hidden p-1.5 rounded-lg text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
               </div>
-              <nav class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroll">
+              <nav data-nkm-tabs="side" class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroll">
                 ${navItems.map(item => `
                   <button data-dev-nav="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition ${activeView === item.id ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">
                     <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i><span class="truncate">${item.label}</span>
@@ -5149,7 +5258,7 @@
                       <tr>
                         <td class="p-3.5"><div class="font-bold">${escapeHtml(t.name)}${t.isOwner ? ' <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold align-middle">مالك المنصة</span>' : ''}</div><div class="text-xs text-slate-500">${escapeHtml(t.subject)}</div></td>
                         <td class="p-3.5 font-en text-xs">${escapeHtml(t.code)}</td>
-                        <td class="p-3.5 font-en text-xs"><span class="px-2 py-0.5 rounded bg-slate-100">${escapeHtml(t.password)}</span></td>
+                        <td class="p-3.5 font-en text-xs"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-400 tracking-widest" title="كلمة المرور مخفية — استخدم زر «نسخ»">••••••••</span></td>
                         <td class="p-3.5">${t.active !== false ? '<span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">نشط</span>' : '<span class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-bold">موقوف</span>'}</td>
                         <td class="p-3.5 flex flex-wrap gap-2">
                           <button data-dev-copy-tc="${t.id}" class="text-xs font-bold text-brand-600">نسخ</button>
@@ -5222,7 +5331,7 @@
                         <td class="p-3.5 font-bold">${escapeHtml(s.name)}</td>
                         <td class="p-3.5 text-xs">${escapeHtml(s.grade)}</td>
                         <td class="p-3.5 font-en text-xs">${escapeHtml(s.username)}</td>
-                        <td class="p-3.5 font-en text-xs"><span class="px-2 py-0.5 rounded bg-slate-100">${escapeHtml(s.password)}</span></td>
+                        <td class="p-3.5 font-en text-xs"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-400 tracking-widest" title="كلمة المرور مخفية — استخدم زر «نسخ»">••••••••</span></td>
                         <td class="p-3.5">${s.active !== false ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">نشط</span>' : '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-xs font-bold">موقوف</span>'}</td>
                         <td class="p-3.5 flex gap-2">
                           <button data-st-grades="${s.id}" class="text-xs font-bold text-slate-700">درجات</button>
@@ -6233,23 +6342,9 @@ th { background: #edefe6; }
         } catch (e) {}
         try {
           if (!localStorage.getItem(RESTORE_DEV_FLAG)) {
-            if (!Array.isArray(db.developers)) db.developers = [];
-            const existingDev = db.developers.find(d => d.id === 'dev1');
-            if (existingDev) {
-              existingDev.code = 'DEV-9001';
-              existingDev.password = '12345678';
-              existingDev.active = true;
-            } else {
-              db.developers.unshift({
-                id: 'dev1',
-                code: 'DEV-9001',
-                password: '12345678',
-                name: 'المطور الرئيسي',
-                email: 'admin@nokhba.edu',
-                active: true
-              });
-            }
-            saveState();
+            // The earlier build restored a hard-coded developer login here, which put
+            // the developer code and password in the page source. Removed on purpose:
+            // the developer account now lives only in the platform data.
             localStorage.setItem(RESTORE_DEV_FLAG, '1');
           }
         } catch (e) {}
@@ -6397,6 +6492,169 @@ th { background: #edefe6; }
         sbInit(true);
       }
     })();
+  </script>
+  <script id="nkm-motion">
+(() => {
+  'use strict';
+  const app=document.getElementById('app');
+  const modal=document.getElementById('modal-root');
+  if(!app || !window.MutationObserver) return;
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const ease='cubic-bezier(.22,.72,.22,1)';
+  const lastPoints=new Map(), motions=new Set();
+  let last={role:'',route:'',index:'',menu:false,progress:0};
+  let previousUserAction=null, paintedModal=null;
+  const visible=(node)=>{ if(!node)return false;const r=node.getBoundingClientRect();return r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight+60; };
+  function run(node,frames,duration,delay=0){
+    if(reduce.matches||!node?.animate)return;
+    const a=node.animate(frames,{duration,delay,easing:ease,fill:delay?'backwards':'none'});
+    motions.add(a);const done=()=>motions.delete(a);a.finished.then(done,done);
+    return a;
+  }
+  function hint(node){
+    if(!node?.isConnected||reduce.matches||!visible(node))return;
+    const icon=node.querySelector('svg.lucide');
+    if(icon)run(icon,[{transform:'perspective(90px) rotateY(0deg)'},{transform:'perspective(90px) rotateY(87deg)',offset:.43},{transform:'perspective(90px) rotateY(-73deg)',offset:.55},{transform:'perspective(90px) rotateY(0deg)'}],245);
+    else if(!node.matches('[data-select-opt]'))run(node,[{opacity:1},{opacity:.73,offset:.28},{opacity:1}],175);
+  }
+  function showCards(container){
+    if(reduce.matches||!container)return;
+    const avail=[];
+    const selectors='[data-nkm-card], article, .bg-white.rounded-2xl, .bg-white.rounded-3xl';
+    for(const card of container.querySelectorAll(selectors)){
+      if(!visible(card) || card.querySelector('iframe,video') || avail.some(p=>p.contains(card)))continue;
+      avail.push(card);if(avail.length===5)break;
+    }
+    avail.forEach((card,i)=>run(card,[{opacity:.50,translate:'0 7px'},{opacity:1,translate:'0 0'}],245,i*43));
+  }
+  function point(group,selected,key,type,previousOK){
+    if(!group||!selected||!visible(selected)){lastPoints.delete(key);return;}
+    const wrapper=group.getBoundingClientRect(), active=selected.getBoundingClientRect();
+    const dot=document.createElement('span'); dot.className='nkm-spot nkm-spot-'+type; dot.setAttribute('aria-hidden','true');
+    const isSide=type==='side';
+    const l=active.left-wrapper.left+group.scrollLeft+(isSide?4:6);
+    const t=active.top-wrapper.top+group.scrollTop+(isSide?(active.height-20)/2:active.height-3);
+    const w=isSide?3:Math.max(25,active.width-12);
+    const coords={l,t,w}; const old=lastPoints.get(key);lastPoints.set(key,coords);
+    dot.style.left=l+'px';dot.style.top=t+'px';dot.style.width=w+'px';
+    group.querySelector('.nkm-spot')?.remove();group.append(dot);
+    if(old&&previousOK && (Math.abs(old.l-l)>3||Math.abs(old.t-t)>3)){
+      run(dot,[{transform:`translate(${old.l-l}px,${old.t-t}px) scaleX(${old.w/w})`},{transform:'none'}],250);
+    }
+  }
+  function bars(shell,role,was){
+    if(role==='login'){
+      const g=shell.querySelector('[data-nkm-tabs="login"]');
+      point(g,g?.querySelector('button.bg-white'),'login','login',was.role==='login');
+    }else if(role==='student'){
+      const g=shell.querySelector('[data-nkm-tabs="student"]');
+      point(g,g?.querySelector('button[aria-current]'),'student-bottom','student',was.role==='student');
+    }
+    const side=shell.querySelector('[data-nkm-tabs="side"]');
+    if(side){
+      const selected=Array.from(side.querySelectorAll('button')).find(b=>[b.dataset.nav,b.dataset.tcNav,b.dataset.devNav].includes(shell.dataset.nkmRoute));
+      point(side,selected,role+'-side','side',was.role===role&&was.menu===(shell.dataset.nkmMenu==='true'));
+    }
+  }
+  function celebrate(shell){
+    if(reduce.matches||shell.dataset.nkmOutcome!=='manual')return;
+    const banner=shell.querySelector('[data-nkm-outcome-banner]');if(!banner)return;
+    const badge=banner.firstElementChild;
+    run(badge,[{transform:'scale(.73)'},{transform:'scale(1.09)',offset:.66},{transform:'scale(1)'}],540);
+    for(let i=0;i<16;i++){
+      const item=document.createElement('span');item.className='nkm-particle';item.setAttribute('aria-hidden','true');
+      item.style.background=['#fff2ae','#ffd1c8','#e3d0ff','#b4f8eb'][i%4];item.style.borderRadius=i%3?'50%':'2px';banner.append(item);
+      const a=2.399963*i,r=64+(i%5)*15;
+      const opt=run(item,[{opacity:0,transform:'translate(-50%,-50%) scale(.5)'},{opacity:.91,offset:.25},{opacity:.83,offset:.67},{opacity:0,transform:`translate(${Math.round(Math.cos(a)*r)}px,${Math.round(Math.sin(a)*r*.76)}px) rotate(${i*28}deg)`}],760,(i%4)*25);
+      opt?.finished.then(()=>item.remove(),()=>item.remove());
+    }
+  }
+  function locate(action,shell){
+    if(!action||performance.now()-action.at>300)return null;
+    if(action.node.isConnected)return action.node;
+    if(action.id){const n=document.getElementById(action.id);if(n&&visible(n))return n;}
+    if(action.attr){
+      const zone=action.zone?shell.querySelector(action.zone):shell;
+      if(!zone)return null;
+      const same=[...zone.querySelectorAll('button['+action.attr+']')].find(b=>b.getAttribute(action.attr)===action.value&&visible(b));
+      if(same)return same;
+    }
+    return null;
+  }
+  function paint(){
+    const shell=app.firstElementChild;if(!shell)return;
+    const role=shell.dataset.nkmScreen||'other', route=shell.dataset.nkmRoute||'', index=shell.dataset.nkmIndex||'', menu=shell.dataset.nkmMenu==='true';
+    const was=last;const changed=was.role!==role||was.route!==route;
+    const b=shell.querySelector('[data-nkm-progress]');const progress=b?Number(b.dataset.nkmProgress)||0:0;
+    last={role,route,index,menu,progress};
+    if(changed&&role!=='login'&&window.scrollY)window.scrollTo({top:0,behavior:'instant'});
+    if(role==='exam'){
+      const from=was.role==='exam'?was.progress:0;
+      if(b&&from!==progress)run(b,[{transform:`scaleX(${from/100})`},{transform:`scaleX(${progress/100})`}],365);
+      const q=shell.querySelector('[data-nkm-question]');
+      if(was.role!=='exam'||was.index!==index)run(q,[{opacity:.62,translate:'5px 0'},{opacity:1,translate:'0 0'}],190);
+      const g=shell.querySelector('[data-nkm-map]');
+      point(g,g?.querySelector('[aria-current="step"]'),'exam-map','map',was.role==='exam');
+      const selected=q?.querySelector('[data-select-opt][aria-pressed="true"]');
+      if(was.role==='exam'&&was.index===index&&previousUserAction?.attr==='data-select-opt'&&performance.now()-previousUserAction.at<260&&selected){
+        run(selected,[{scale:'1'},{scale:'.981',offset:.34},{scale:'1'}],210);
+        run(selected.firstElementChild,[{scale:'.76'},{scale:'1.08',offset:.62},{scale:'1'}],220);
+      }
+    }else{
+      bars(shell,role,was);
+      if(changed){
+        const content=role==='login'?shell.querySelector('[data-nkm-panel]'):shell.querySelector('main');
+        run(content,[{opacity:.67},{opacity:1}],225);
+        if(role!=='login')showCards(content);
+        const hero=shell.querySelector('[data-nkm-hero]');
+        if(hero&&(!reduce.matches)&&(role!=='login'||was.role!=='login'))hero.classList.add('nkm-hero-run');
+        if(role==='login'&&was.role!=='login')showCards(hero);
+        if(role==='outcome')celebrate(shell);
+      }
+      if(menu&&!was.menu){
+        const aside=shell.querySelector('aside');
+        if(aside&&getComputedStyle(aside).position==='fixed')run(aside,[{translate:'100% 0'},{translate:'0 0'}],220);
+      }
+    }
+    if(previousUserAction?.attr!=='data-select-opt') hint(locate(previousUserAction,shell));
+    previousUserAction=null;
+  }
+  const attrs=['data-nav','data-tc-nav','data-dev-nav','data-login-tab','data-select-opt','data-jump-q','data-theme-set','data-pw-toggle','data-x','data-open-exam-brief','data-nkm-more'];
+  document.addEventListener('click', event=>{
+    const button=event.target.closest?.('button');
+    if(!button||button.disabled||!(app.contains(button)||modal?.contains(button)))return;
+    if(button.hasAttribute('data-nkm-more')){
+      hint(button);document.getElementById('btn-open-menu')?.click();return;
+    }
+    const attr=attrs.find(a=>button.hasAttribute(a));
+    const zone=button.closest('[data-nkm-tabs="student"]')?'[data-nkm-tabs="student"]':button.closest('[data-nkm-tabs="side"]')?'[data-nkm-tabs="side"]':null;
+    const action={id:button.id,attr,value:attr?button.getAttribute(attr):null,zone,node:button,at:performance.now()};
+    previousUserAction=action;
+    requestAnimationFrame(()=>{
+      if(previousUserAction!==action)return;
+      if(attr!=='data-select-opt')hint(button);
+      previousUserAction=null;
+    });
+  },{capture:true,passive:true});
+  const observeApp=new MutationObserver(paint);observeApp.observe(app,{childList:true});
+  if(modal){new MutationObserver(()=>{
+    const card=modal.firstElementChild;if(card&&card!==paintedModal)run(card,[{opacity:.65,translate:'0 5px'},{opacity:1,translate:'0 0'}],200);
+    paintedModal=card;
+  }).observe(modal,{childList:true});}
+  function refreshMarkers(){
+    const shell=app.firstElementChild;if(!shell)return;
+    if(last.role==='exam'){
+      const g=shell.querySelector('[data-nkm-map]');point(g,g?.querySelector('[aria-current="step"]'),'exam-map','map',false);
+    }else bars(shell,last.role,{role:''});
+  }
+  let resizeTimer;
+  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(refreshMarkers,120);},{passive:true});
+  document.fonts?.ready.then(refreshMarkers);
+  const onReduced=()=>{if(reduce.matches){for(const a of motions)a.cancel();app.querySelectorAll('.nkm-hero-run').forEach(x=>x.classList.remove('nkm-hero-run'));} };
+  if(reduce.addEventListener)reduce.addEventListener('change',onReduced);else if(reduce.addListener)reduce.addListener(onReduced);
+  paint();
+})();
+
   </script>
 </body>
 </html>
